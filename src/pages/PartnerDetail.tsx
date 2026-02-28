@@ -10,6 +10,7 @@ import { DeletePartnerDialog } from "@/components/partners/DeletePartnerDialog";
 import { PartnerRegions } from "@/components/partners/PartnerRegions";
 import { PartnerProducts } from "@/components/partners/PartnerProducts";
 import { PartnerStatusToggle } from "@/components/partners/PartnerStatusToggle";
+import { LinkPartnerUser } from "@/components/partners/LinkPartnerUser";
 
 export default function PartnerDetail() {
   const { id } = useParams<{ id: string }>();
@@ -92,6 +93,9 @@ export default function PartnerDetail() {
           )}
         </CardContent>
       </Card>
+
+      {/* Partner login account */}
+      <LinkPartnerUser partnerId={partner.id} currentUserId={partner.user_id} />
 
       {/* Tabs: Sectors first (main), then regions */}
       <Tabs defaultValue="sectors">

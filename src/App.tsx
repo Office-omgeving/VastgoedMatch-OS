@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { usePartnerRole } from "@/hooks/usePartnerRole";
 import { AppLayout } from "@/components/AppLayout";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
@@ -13,14 +14,16 @@ import Leads from "./pages/Leads";
 import Distributions from "./pages/Distributions";
 import Invoices from "./pages/Invoices";
 import SettingsPage from "./pages/SettingsPage";
+import PartnerPortal from "./pages/PartnerPortal";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
+  const { isAdmin, partnerId, loading: roleLoading } = usePartnerRole();
 
-  if (loading) {
+  if (loading || roleLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -30,6 +33,11 @@ function ProtectedRoutes() {
 
   if (!user) {
     return <Navigate to="/auth" replace />;
+  }
+
+  // Partner users go to the partner portal
+  if (partnerId && !isAdmin) {
+    return <PartnerPortal />;
   }
 
   return <AppLayout />;
