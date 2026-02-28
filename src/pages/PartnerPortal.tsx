@@ -9,12 +9,22 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
-import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf } from "lucide-react";
+import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf, FileText, Eye, Receipt } from "lucide-react";
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
+
+const productLabels: Record<string, string> = {
+  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
+  gevelwerken: "Gevelwerken",
+  dakwerken: "Dakwerken",
+  ramen_en_deuren: "Ramen en Deuren",
+  vochtbestrijding: "Vochtbestrijding",
+  vastgoed: "Vastgoed",
+};
 
 const reasonLabels: Record<string, string> = {
   geen_koopintentie: "Geen koopintentie",
@@ -100,7 +110,7 @@ export default function PartnerPortal() {
             </div>
             <div>
               <h1 className="text-lg font-semibold text-foreground">{partner?.name ?? "Partner Portaal"}</h1>
-              <p className="text-xs text-muted-foreground">Leadsoverzicht & Crediteringen</p>
+            <p className="text-xs text-muted-foreground">Leads, Facturen & Crediteringen</p>
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={signOut}>
@@ -110,109 +120,301 @@ export default function PartnerPortal() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-        {/* KPI cards */}
-        <div className="grid grid-cols-3 gap-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Totaal leads</CardDescription>
-              <CardTitle className="text-2xl">{totalLeads}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Crediteringen in behandeling</CardDescription>
-              <CardTitle className="text-2xl text-warning">{pendingCredits}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Goedgekeurde crediteringen</CardDescription>
-              <CardTitle className="text-2xl text-primary">{approvedCredits}</CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
+        <Tabs defaultValue="leads">
+          <TabsList>
+            <TabsTrigger value="leads">Leads</TabsTrigger>
+            <TabsTrigger value="facturen">Facturen</TabsTrigger>
+          </TabsList>
 
-        {/* Leads table */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Mijn Leads</CardTitle>
-            <CardDescription>Alle leads die aan jou zijn toegewezen</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="flex min-h-[200px] items-center justify-center">
-                <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              </div>
-            ) : !distributions?.length ? (
-              <div className="flex min-h-[200px] items-center justify-center">
-                <p className="text-sm text-muted-foreground">Nog geen leads ontvangen.</p>
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Datum</TableHead>
-                    <TableHead>Naam</TableHead>
-                    <TableHead>Postcode</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Contact</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Creditering</TableHead>
-                    <TableHead className="w-28" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {distributions.map((d) => {
-                    const lead = d.leads as any;
-                    const creditReq = creditRequests?.find((cr) => cr.distribution_id === d.id);
-                    const daysSince = Math.floor((Date.now() - new Date(d.created_at).getTime()) / (1000 * 60 * 60 * 24));
-                    const expired = daysSince >= 5;
-                    const canCredit = !creditedDistributions.has(d.id) && !expired;
-                    return (
-                      <TableRow key={d.id}>
-                        <TableCell className="text-sm">
-                          {format(new Date(d.created_at), "dd MMM yyyy", { locale: nl })}
-                        </TableCell>
-                        <TableCell className="font-medium">{lead?.name ?? "—"}</TableCell>
-                        <TableCell>{lead?.postcode ?? "—"}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="capitalize">
-                            {lead?.product?.replace("_", " ") ?? "—"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {lead?.phone || lead?.email || "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={d.delivery_status === "delivered" ? "default" : "secondary"}>
-                            {deliveryStatusLabels[d.delivery_status] ?? d.delivery_status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {creditReq ? (
-                            <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} />
-                          ) : expired ? (
-                            <Badge variant="default" className="gap-1 text-xs">
-                              <CheckCircle className="h-3 w-3" /> Geaccepteerd
-                            </Badge>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">{5 - daysSince}d resterend</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {canCredit && partnerId && (
-                            <CreditRequestDialog distributionId={d.id} partnerId={partnerId} />
-                          )}
-                        </TableCell>
+          <TabsContent value="leads" className="space-y-6 mt-4">
+            {/* KPI cards */}
+            <div className="grid grid-cols-3 gap-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Totaal leads</CardDescription>
+                  <CardTitle className="text-2xl">{totalLeads}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Crediteringen in behandeling</CardDescription>
+                  <CardTitle className="text-2xl text-warning">{pendingCredits}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Goedgekeurde crediteringen</CardDescription>
+                  <CardTitle className="text-2xl text-primary">{approvedCredits}</CardTitle>
+                </CardHeader>
+              </Card>
+            </div>
+
+            {/* Leads table */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Mijn Leads</CardTitle>
+                <CardDescription>Alle leads die aan jou zijn toegewezen</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {isLoading ? (
+                  <div className="flex min-h-[200px] items-center justify-center">
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                  </div>
+                ) : !distributions?.length ? (
+                  <div className="flex min-h-[200px] items-center justify-center">
+                    <p className="text-sm text-muted-foreground">Nog geen leads ontvangen.</p>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Datum</TableHead>
+                        <TableHead>Naam</TableHead>
+                        <TableHead>Postcode</TableHead>
+                        <TableHead>Product</TableHead>
+                        <TableHead>Contact</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Creditering</TableHead>
+                        <TableHead className="w-28" />
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {distributions.map((d) => {
+                        const lead = d.leads as any;
+                        const creditReq = creditRequests?.find((cr) => cr.distribution_id === d.id);
+                        const daysSince = Math.floor((Date.now() - new Date(d.created_at).getTime()) / (1000 * 60 * 60 * 24));
+                        const expired = daysSince >= 5;
+                        const canCredit = !creditedDistributions.has(d.id) && !expired;
+                        return (
+                          <TableRow key={d.id}>
+                            <TableCell className="text-sm">
+                              {format(new Date(d.created_at), "dd MMM yyyy", { locale: nl })}
+                            </TableCell>
+                            <TableCell className="font-medium">{lead?.name ?? "—"}</TableCell>
+                            <TableCell>{lead?.postcode ?? "—"}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="capitalize">
+                                {lead?.product?.replace("_", " ") ?? "—"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {lead?.phone || lead?.email || "—"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={d.delivery_status === "delivered" ? "default" : "secondary"}>
+                                {deliveryStatusLabels[d.delivery_status] ?? d.delivery_status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {creditReq ? (
+                                <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} />
+                              ) : expired ? (
+                                <Badge variant="default" className="gap-1 text-xs">
+                                  <CheckCircle className="h-3 w-3" /> Geaccepteerd
+                                </Badge>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">{5 - daysSince}d resterend</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {canCredit && partnerId && (
+                                <CreditRequestDialog distributionId={d.id} partnerId={partnerId} />
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="facturen" className="mt-4">
+            {partnerId && <PartnerInvoicesTab partnerId={partnerId} />}
+          </TabsContent>
+        </Tabs>
       </main>
+    </div>
+  );
+}
+
+function PartnerInvoicesTab({ partnerId }: { partnerId: string }) {
+  const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
+
+  const { data: invoices, isLoading } = useQuery({
+    queryKey: ["portal-invoices", partnerId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("invoices")
+        .select("*")
+        .eq("partner_id", partnerId)
+        .order("period_end", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const { data: invoiceDistributions } = useQuery({
+    queryKey: ["portal-invoice-distributions", partnerId, selectedInvoice],
+    queryFn: async () => {
+      const invoice = invoices?.find((i) => i.id === selectedInvoice);
+      if (!invoice) return [];
+      const { data, error } = await supabase
+        .from("distributions")
+        .select("*, leads(name, postcode, product, created_at)")
+        .eq("partner_id", partnerId)
+        .gte("created_at", invoice.period_start)
+        .lte("created_at", invoice.period_end + "T23:59:59")
+        .eq("delivery_status", "delivered")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!selectedInvoice && !!invoices,
+  });
+
+  const statusLabels: Record<string, { label: string; variant: "default" | "secondary" | "destructive" }> = {
+    draft: { label: "Concept", variant: "secondary" },
+    sent: { label: "Verzonden", variant: "default" },
+    paid: { label: "Betaald", variant: "default" },
+    overdue: { label: "Te laat", variant: "destructive" },
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Receipt className="h-5 w-5" /> Mijn Facturen</CardTitle>
+          <CardDescription>Overzicht van al je wekelijkse facturen</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex min-h-[200px] items-center justify-center">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
+          ) : !invoices?.length ? (
+            <div className="flex min-h-[200px] items-center justify-center">
+              <p className="text-sm text-muted-foreground">Nog geen facturen beschikbaar.</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Periode</TableHead>
+                  <TableHead className="text-right">Leads</TableHead>
+                  <TableHead className="text-right">Bedrag</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-20" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.map((inv) => {
+                  const st = statusLabels[inv.status] ?? statusLabels.draft;
+                  return (
+                    <TableRow key={inv.id}>
+                      <TableCell className="font-medium">
+                        {format(new Date(inv.period_start), "dd MMM", { locale: nl })} – {format(new Date(inv.period_end), "dd MMM yyyy", { locale: nl })}
+                      </TableCell>
+                      <TableCell className="text-right">{inv.total_leads}</TableCell>
+                      <TableCell className="text-right font-semibold">€{(inv.total_amount_cents / 100).toFixed(2)}</TableCell>
+                      <TableCell>
+                        <Badge variant={st.variant}>{st.label}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setSelectedInvoice(inv.id)}>
+                          <Eye className="h-3.5 w-3.5" /> Details
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Invoice detail dialog */}
+      {selectedInvoice && invoices && (
+        <Dialog open={!!selectedInvoice} onOpenChange={() => setSelectedInvoice(null)}>
+          <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5" /> Factuurdetails
+              </DialogTitle>
+            </DialogHeader>
+            {(() => {
+              const inv = invoices.find((i) => i.id === selectedInvoice);
+              if (!inv) return null;
+              return (
+                <div className="space-y-4">
+                  <Card className="bg-muted/30">
+                    <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Periode</p>
+                        <p className="font-medium">{format(new Date(inv.period_start), "dd MMM", { locale: nl })} – {format(new Date(inv.period_end), "dd MMM yyyy", { locale: nl })}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Leads</p>
+                        <p className="font-medium">{inv.total_leads}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Totaalbedrag</p>
+                        <p className="text-xl font-bold text-primary">€{(inv.total_amount_cents / 100).toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Status</p>
+                        <Badge variant={(statusLabels[inv.status] ?? statusLabels.draft).variant}>
+                          {(statusLabels[inv.status] ?? statusLabels.draft).label}
+                        </Badge>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <h3 className="text-sm font-medium text-muted-foreground">Gekoppelde leads</h3>
+                  {!invoiceDistributions?.length ? (
+                    <p className="text-sm text-muted-foreground">Geen leads gevonden voor deze periode.</p>
+                  ) : (
+                    <div className="max-h-[400px] overflow-y-auto rounded-md border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Datum</TableHead>
+                            <TableHead>Naam</TableHead>
+                            <TableHead>Postcode</TableHead>
+                            <TableHead>Product</TableHead>
+                            <TableHead className="text-right">Bedrag</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {invoiceDistributions.map((d) => {
+                            const lead = d.leads as any;
+                            return (
+                              <TableRow key={d.id}>
+                                <TableCell className="text-xs">{format(new Date(d.created_at), "dd MMM yyyy", { locale: nl })}</TableCell>
+                                <TableCell className="font-medium">{lead?.name ?? "—"}</TableCell>
+                                <TableCell>{lead?.postcode ?? "—"}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline" className="text-xs">
+                                    {productLabels[lead?.product] || lead?.product || "—"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">€{(d.price_cents / 100).toFixed(2)}</TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
