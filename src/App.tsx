@@ -8,6 +8,7 @@ import { AppLayout } from "@/components/AppLayout";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Partners from "./pages/Partners";
+import PartnerDetail from "./pages/PartnerDetail";
 import Leads from "./pages/Leads";
 import Distributions from "./pages/Distributions";
 import Invoices from "./pages/Invoices";
@@ -54,6 +55,7 @@ const App = () => (
           <Route element={<ProtectedRoutes />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/partners" element={<Partners />} />
+            <Route path="/partners/:id" element={<PartnerDetail />} />
             <Route path="/leads" element={<Leads />} />
             <Route path="/distributions" element={<Distributions />} />
             <Route path="/invoices" element={<Invoices />} />
