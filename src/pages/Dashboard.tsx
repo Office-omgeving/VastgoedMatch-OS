@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers } from "lucide-react";
+import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers, AlertTriangle } from "lucide-react";
 import { startOfDay, startOfMonth, endOfMonth } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -135,6 +135,30 @@ export default function Dashboard() {
         grouped.set(d.partner_id, ex);
       });
       return Array.from(grouped.values()).sort((a, b) => b.revenue - a.revenue);
+    },
+  });
+
+  const { data: unsoldStats } = useQuery({
+    queryKey: ["dashboard-unsold-stats"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("leads")
+        .select("status, product")
+        .in("status", ["new", "rejected", "duplicate", "blacklisted"]);
+      if (error) throw error;
+
+      const byStatus = new Map<string, number>();
+      const byProduct = new Map<string, number>();
+      data?.forEach((l) => {
+        byStatus.set(l.status, (byStatus.get(l.status) ?? 0) + 1);
+        byProduct.set(l.product, (byProduct.get(l.product) ?? 0) + 1);
+      });
+
+      return {
+        total: data?.length ?? 0,
+        byStatus: Object.fromEntries(byStatus) as Record<string, number>,
+        byProduct: Object.fromEntries(byProduct) as Record<string, number>,
+      };
     },
   });
 
@@ -312,6 +336,56 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Niet-verkochte leads */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <AlertTriangle className="h-4 w-4" /> Niet-verkochte Leads
+          </CardTitle>
+          <CardDescription>Leads die nog niet verdeeld zijn en waarom</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!unsoldStats?.total ? (
+            <p className="text-sm text-muted-foreground">Alle leads zijn verkocht 🎉</p>
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2">
+              <div>
+                <p className="mb-2 text-sm font-medium text-muted-foreground">Per status</p>
+                <div className="space-y-2">
+                  {Object.entries(unsoldStats.byStatus)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([status, count]) => (
+                      <div key={status} className="flex items-center justify-between rounded-md border p-2">
+                        <Badge variant={status === "new" ? "default" : status === "rejected" ? "destructive" : "secondary"}>
+                          {status === "new" ? "Nieuw (wacht)" : status === "rejected" ? "Afgewezen" : status === "duplicate" ? "Duplicaat" : "Blacklisted"}
+                        </Badge>
+                        <span className="text-sm font-semibold">{count}</span>
+                      </div>
+                    ))}
+                  <div className="flex items-center justify-between border-t pt-2">
+                    <span className="text-sm font-medium text-muted-foreground">Totaal niet-verkocht</span>
+                    <span className="text-sm font-bold">{unsoldStats.total}</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 text-sm font-medium text-muted-foreground">Per dienst</p>
+                <div className="space-y-2">
+                  {Object.entries(unsoldStats.byProduct)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([product, count]) => (
+                      <div key={product} className="flex items-center justify-between rounded-md border p-2">
+                        <Badge variant="outline">{productLabels[product] ?? product}</Badge>
+                        <span className="text-sm font-semibold">{count}</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Recent leads */}
       <Card>
