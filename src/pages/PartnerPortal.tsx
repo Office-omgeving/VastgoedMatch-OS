@@ -165,6 +165,9 @@ export default function PartnerPortal() {
                   {distributions.map((d) => {
                     const lead = d.leads as any;
                     const creditReq = creditRequests?.find((cr) => cr.distribution_id === d.id);
+                    const daysSince = Math.floor((Date.now() - new Date(d.created_at).getTime()) / (1000 * 60 * 60 * 24));
+                    const expired = daysSince >= 5;
+                    const canCredit = !creditedDistributions.has(d.id) && !expired;
                     return (
                       <TableRow key={d.id}>
                         <TableCell className="text-sm">
@@ -188,12 +191,16 @@ export default function PartnerPortal() {
                         <TableCell>
                           {creditReq ? (
                             <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} />
+                          ) : expired ? (
+                            <Badge variant="default" className="gap-1 text-xs">
+                              <CheckCircle className="h-3 w-3" /> Geaccepteerd
+                            </Badge>
                           ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
+                            <span className="text-xs text-muted-foreground">{5 - daysSince}d resterend</span>
                           )}
                         </TableCell>
                         <TableCell>
-                          {!creditedDistributions.has(d.id) && partnerId && (
+                          {canCredit && partnerId && (
                             <CreditRequestDialog distributionId={d.id} partnerId={partnerId} />
                           )}
                         </TableCell>
