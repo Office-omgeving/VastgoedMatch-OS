@@ -235,27 +235,46 @@ Deno.serve(async (req) => {
     // 10. Update lead status
     await supabase.from("leads").update({ status: "distributed" }).eq("id", lead_id);
 
-    // 11. Deliver via webhook if configured
+    // 11. Deliver via webhook and/or email if configured
+    const leadPayload = {
+      name: lead.name,
+      email: lead.email,
+      phone: lead.phone,
+      postcode: lead.postcode,
+      product: lead.product,
+      housing_data: lead.housing_data,
+      campaign_source: lead.campaign_source,
+    };
+
     for (const pp of toDistribute) {
+      // Webhook delivery
       if (pp.webhook_url) {
         try {
           await fetch(pp.webhook_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              lead: {
-                name: lead.name,
-                email: lead.email,
-                phone: lead.phone,
-                postcode: lead.postcode,
-                product: lead.product,
-                housing_data: lead.housing_data,
-                campaign_source: lead.campaign_source,
-              },
-            }),
+            body: JSON.stringify({ lead: leadPayload }),
           });
         } catch (e) {
           console.error(`Webhook failed for partner ${pp.partner_id}:`, e);
+        }
+      }
+
+      // Email delivery
+      const deliveryEmail = (pp as any).delivery_email;
+      if (deliveryEmail) {
+        try {
+          const emailUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-lead-email`;
+          await fetch(emailUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({ to: deliveryEmail, lead: leadPayload }),
+          });
+        } catch (e) {
+          console.error(`Email delivery failed for partner ${pp.partner_id}:`, e);
         }
       }
     }
