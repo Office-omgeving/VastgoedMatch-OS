@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, X, ShieldAlert } from "lucide-react";
+import { Plus, X, ShieldAlert, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
@@ -17,6 +17,7 @@ interface PartnerRegionsProps {
 export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
   const [newPostcode, setNewPostcode] = useState("");
   const [isBlacklisted, setIsBlacklisted] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
   const { data: regions, isLoading } = useQuery({
@@ -66,6 +67,50 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
     onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
   });
 
+  const csvImportMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const text = await file.text();
+      const lines = text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      // Parse: each line can be a single postcode or comma-separated
+      const prefixes: string[] = [];
+      for (const line of lines) {
+        const parts = line.split(/[,;|\t]+/).map((p) => p.replace(/[^0-9]/g, "").trim());
+        for (const p of parts) {
+          if (p.length >= 2 && p.length <= 4) prefixes.push(p);
+        }
+      }
+      if (prefixes.length === 0) throw new Error("Geen geldige postcodes gevonden in CSV");
+
+      // Filter out existing
+      const existing = new Set(regions?.map((r) => r.postcode_prefix) ?? []);
+      const newPrefixes = [...new Set(prefixes)].filter((p) => !existing.has(p));
+      if (newPrefixes.length === 0) throw new Error("Alle postcodes bestaan al");
+
+      const rows = newPrefixes.map((p) => ({
+        partner_id: partnerId,
+        postcode_prefix: p,
+        is_blacklisted: false,
+      }));
+      const { error } = await supabase.from("partner_regions").insert(rows);
+      if (error) throw error;
+      return newPrefixes.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["partner_regions", partnerId] });
+      toast({ title: `${count} regio's geïmporteerd via CSV` });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    },
+    onError: (e) => {
+      toast({ title: "CSV import mislukt", description: e.message, variant: "destructive" });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    },
+  });
+
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) csvImportMutation.mutate(file);
+  };
+
   const activeRegions = regions?.filter((r) => !r.is_blacklisted) ?? [];
   const blacklisted = regions?.filter((r) => r.is_blacklisted) ?? [];
 
@@ -96,6 +141,24 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
             <Plus className="mr-1 h-3.5 w-3.5" />
             Toevoegen
           </Button>
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.txt"
+              className="hidden"
+              onChange={handleCsvUpload}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={csvImportMutation.isPending}
+            >
+              <Upload className="mr-1 h-3.5 w-3.5" />
+              {csvImportMutation.isPending ? "Importeren..." : "CSV Import"}
+            </Button>
+          </div>
         </div>
 
         {isLoading ? (
