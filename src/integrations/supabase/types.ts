@@ -329,6 +329,7 @@ export type Database = {
           contact_phone: string | null
           created_at: string
           distribution_type: Database["public"]["Enums"]["distribution_type"]
+          google_sheet_url: string | null
           id: string
           lead_price_cents: number
           max_leads_per_day: number | null
@@ -347,6 +348,7 @@ export type Database = {
           contact_phone?: string | null
           created_at?: string
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
+          google_sheet_url?: string | null
           id?: string
           lead_price_cents?: number
           max_leads_per_day?: number | null
@@ -365,6 +367,7 @@ export type Database = {
           contact_phone?: string | null
           created_at?: string
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
+          google_sheet_url?: string | null
           id?: string
           lead_price_cents?: number
           max_leads_per_day?: number | null
