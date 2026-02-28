@@ -513,38 +513,73 @@ export type Database = {
         }
         Relationships: []
       }
+      round_robin_state: {
+        Row: {
+          id: string
+          last_partner_id: string | null
+          product: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          last_partner_id?: string | null
+          product: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          last_partner_id?: string | null
+          product?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "round_robin_state_last_partner_id_fkey"
+            columns: ["last_partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       routing_rules: {
         Row: {
           cooldown_minutes: number
           created_at: string
+          cross_product_dedup: boolean
           description: string | null
           id: string
           is_active: boolean
           max_distributions_per_lead: number
           name: string
           product: Database["public"]["Enums"]["product_type"] | null
+          strategy: Database["public"]["Enums"]["distribution_strategy"]
           updated_at: string
         }
         Insert: {
           cooldown_minutes?: number
           created_at?: string
+          cross_product_dedup?: boolean
           description?: string | null
           id?: string
           is_active?: boolean
           max_distributions_per_lead?: number
           name: string
           product?: Database["public"]["Enums"]["product_type"] | null
+          strategy?: Database["public"]["Enums"]["distribution_strategy"]
           updated_at?: string
         }
         Update: {
           cooldown_minutes?: number
           created_at?: string
+          cross_product_dedup?: boolean
           description?: string | null
           id?: string
           is_active?: boolean
           max_distributions_per_lead?: number
           name?: string
           product?: Database["public"]["Enums"]["product_type"] | null
+          strategy?: Database["public"]["Enums"]["distribution_strategy"]
           updated_at?: string
         }
         Relationships: []
@@ -597,6 +632,7 @@ export type Database = {
         | "dubbele_lead"
       credit_status: "pending" | "approved" | "rejected"
       delivery_status: "pending" | "sent" | "delivered" | "failed"
+      distribution_strategy: "priority" | "round_robin" | "capacity_first"
       distribution_type: "exclusive" | "shared"
       lead_status:
         | "new"
@@ -748,6 +784,7 @@ export const Constants = {
       ],
       credit_status: ["pending", "approved", "rejected"],
       delivery_status: ["pending", "sent", "delivered", "failed"],
+      distribution_strategy: ["priority", "round_robin", "capacity_first"],
       distribution_type: ["exclusive", "shared"],
       lead_status: [
         "new",
