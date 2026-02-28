@@ -15,6 +15,14 @@ const VALID_PRODUCTS = [
   "vastgoed",
 ];
 
+// Normalize phone: strip spaces, dashes, +31 prefix, leading 0
+function normalizePhone(phone: string): string {
+  let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  if (p.startsWith("+31")) p = "0" + p.slice(3);
+  if (p.startsWith("0031")) p = "0" + p.slice(4);
+  return p;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -27,7 +35,6 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Validate API key from header
   const apiKey = req.headers.get("x-api-key");
   const expectedKey = Deno.env.get("WEBHOOK_API_KEY");
 
@@ -40,21 +47,17 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-
-    // Validate required fields
     const { name, postcode, product, email, phone, campaign_source, housing_data, max_distributions } = body;
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return new Response(JSON.stringify({ error: "Field 'name' is required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     if (!postcode || typeof postcode !== "string" || postcode.trim().length < 4) {
       return new Response(JSON.stringify({ error: "Field 'postcode' is required (min 4 chars)" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -70,27 +73,51 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Duplicate detection: same email+postcode+product or same phone+postcode+product within 24h
-    if (email || phone) {
-      let duplicateQuery = supabase
-        .from("leads")
-        .select("id")
-        .eq("postcode", postcode.trim())
-        .eq("product", product)
-        .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+    // Enhanced duplicate detection: 48h window, fuzzy phone matching
+    const dupeWindow = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
+    if (email || phone) {
+      // Check by email
       if (email) {
-        duplicateQuery = duplicateQuery.eq("email", email.trim().toLowerCase());
-      } else if (phone) {
-        duplicateQuery = duplicateQuery.eq("phone", phone.trim());
+        const { data: emailDupes } = await supabase
+          .from("leads")
+          .select("id")
+          .eq("email", email.trim().toLowerCase())
+          .eq("postcode", postcode.trim())
+          .eq("product", product)
+          .gte("created_at", dupeWindow)
+          .limit(1);
+
+        if (emailDupes && emailDupes.length > 0) {
+          return new Response(
+            JSON.stringify({ error: "Duplicate lead detected (email)", existing_lead_id: emailDupes[0].id }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
       }
 
-      const { data: dupes } = await duplicateQuery.limit(1);
-      if (dupes && dupes.length > 0) {
-        return new Response(
-          JSON.stringify({ error: "Duplicate lead detected", existing_lead_id: dupes[0].id }),
-          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      // Check by normalized phone
+      if (phone) {
+        const normalizedPhone = normalizePhone(phone);
+        // Fetch recent leads with phone in same postcode+product
+        const { data: phoneCandidates } = await supabase
+          .from("leads")
+          .select("id, phone")
+          .eq("postcode", postcode.trim())
+          .eq("product", product)
+          .not("phone", "is", null)
+          .gte("created_at", dupeWindow);
+
+        const phoneDupe = phoneCandidates?.find(
+          (l) => l.phone && normalizePhone(l.phone) === normalizedPhone
         );
+
+        if (phoneDupe) {
+          return new Response(
+            JSON.stringify({ error: "Duplicate lead detected (phone)", existing_lead_id: phoneDupe.id }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
       }
     }
 
@@ -110,20 +137,17 @@ Deno.serve(async (req) => {
     if (error) {
       console.error("Insert error:", error);
       return new Response(JSON.stringify({ error: "Failed to create lead" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     return new Response(JSON.stringify({ success: true, lead }), {
-      status: 201,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 201, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
     console.error("Parse error:", e);
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-      status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });

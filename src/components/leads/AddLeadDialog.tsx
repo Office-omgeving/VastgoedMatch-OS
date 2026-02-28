@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Plus } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Plus, AlertTriangle } from "lucide-react";
 import { Constants } from "@/integrations/supabase/types";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -24,6 +25,13 @@ const productLabels: Record<ProductType, string> = {
   vochtbestrijding: "Vochtbestrijding",
   vastgoed: "Vastgoed",
 };
+
+function normalizePhone(phone: string): string {
+  let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  if (p.startsWith("+31")) p = "0" + p.slice(3);
+  if (p.startsWith("0031")) p = "0" + p.slice(4);
+  return p;
+}
 
 const formSchema = z.object({
   name: z.string().trim().min(1, "Naam is verplicht").max(200),
@@ -44,30 +52,52 @@ export function AddLeadDialog() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      name: "",
-      email: "",
-      phone: "",
-      postcode: "",
+      name: "", email: "", phone: "", postcode: "",
       product: "thuisbatterijen_zonnepanelen",
-      campaign_source: "",
-      max_distributions: 3,
+      campaign_source: "", max_distributions: 3,
     },
+  });
+
+  const email = form.watch("email");
+  const phone = form.watch("phone");
+  const postcode = form.watch("postcode");
+
+  // Live duplicate check
+  const { data: duplicateWarning } = useQuery({
+    queryKey: ["dupe-check", email, phone, postcode],
+    queryFn: async () => {
+      if ((!email && !phone) || !postcode || postcode.length < 4) return null;
+
+      if (email) {
+        const { data } = await supabase
+          .from("leads")
+          .select("id, name, created_at")
+          .eq("email", email.toLowerCase())
+          .eq("postcode", postcode)
+          .limit(1);
+        if (data?.length) return { type: "email", lead: data[0] };
+      }
+
+      if (phone && phone.length >= 6) {
+        const normalized = normalizePhone(phone);
+        const { data } = await supabase
+          .from("leads")
+          .select("id, name, phone, created_at")
+          .eq("postcode", postcode)
+          .not("phone", "is", null);
+
+        const match = data?.find((l) => l.phone && normalizePhone(l.phone) === normalized);
+        if (match) return { type: "phone", lead: match };
+      }
+
+      return null;
+    },
+    enabled: open && (!!email || (!!phone && phone.length >= 6)) && !!postcode && postcode.length >= 4,
+    staleTime: 2000,
   });
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
-      // Duplicate check
-      if (values.email || values.phone) {
-        let query = supabase.from("leads").select("id");
-        if (values.email) query = query.eq("email", values.email);
-        if (values.phone) query = query.eq("phone", values.phone);
-        query = query.eq("postcode", values.postcode);
-        const { data: existing } = await query;
-        if (existing && existing.length > 0) {
-          throw new Error("Er bestaat al een lead met dit email/telefoon en postcode");
-        }
-      }
-
       const { error } = await supabase.from("leads").insert({
         name: values.name,
         email: values.email || null,
@@ -91,15 +121,21 @@ export function AddLeadDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-2 h-4 w-4" />
-          Lead Toevoegen
-        </Button>
+        <Button><Plus className="mr-2 h-4 w-4" /> Lead Toevoegen</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Nieuwe Lead</DialogTitle>
-        </DialogHeader>
+        <DialogHeader><DialogTitle>Nieuwe Lead</DialogTitle></DialogHeader>
+
+        {duplicateWarning && (
+          <Alert variant="destructive" className="mb-2">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              Mogelijke duplicaat gevonden: <strong>{duplicateWarning.lead.name}</strong> (via {duplicateWarning.type}).
+              Je kunt alsnog opslaan als het geen duplicaat is.
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Form {...form}>
           <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
             <FormField control={form.control} name="name" render={({ field }) => (

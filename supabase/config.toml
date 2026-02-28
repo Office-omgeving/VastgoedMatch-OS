@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.crm-lead-lost]
 verify_jwt = false
+
+[functions.retry-delivery]
+verify_jwt = false
