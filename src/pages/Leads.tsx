@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,9 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AddLeadDialog } from "@/components/leads/AddLeadDialog";
 import { CsvImportDialog } from "@/components/leads/CsvImportDialog";
-import { Search, Play, Loader2 } from "lucide-react";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+import { Search, Play, Loader2, Download } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "@/hooks/use-toast";
+import { downloadCSV } from "@/lib/utils";
+import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
 import type { Database } from "@/integrations/supabase/types";
 
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
@@ -40,17 +44,28 @@ export default function Leads() {
   const [productFilter, setProductFilter] = useState<string>("all");
   const [distributing, setDistributing] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
-  const { data: leads, isLoading } = useQuery({
-    queryKey: ["leads"],
-    queryFn: async () => {
-      const { data, error } = await supabase
+  const { data: leads, count, page, setPage, totalPages, hasNext, hasPrev, pageSize, isLoading } = usePaginatedQuery({
+    queryKey: ["leads", search, statusFilter, productFilter],
+    queryFn: async ({ from, to }) => {
+      let query = supabase
         .from("leads")
-        .select("*")
+        .select("*", { count: "exact" })
         .order("created_at", { ascending: false });
+
+      if (search) {
+        query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,postcode.ilike.%${search}%`);
+      }
+      if (statusFilter !== "all") query = query.eq("status", statusFilter as any);
+      if (productFilter !== "all") query = query.eq("product", productFilter as any);
+
+      query = query.range(from, to);
+      const { data, error, count: c } = await query;
       if (error) throw error;
-      return data;
+      return { data: data ?? [], count: c ?? 0 };
     },
+    pageSize: 25,
   });
 
   const distributeMutation = useMutation({
@@ -65,10 +80,7 @@ export default function Leads() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
-      toast({
-        title: "Lead verdeeld",
-        description: `Verdeeld naar ${data.distributed} partner(s): ${data.partners?.join(", ")}`,
-      });
+      toast({ title: "Lead verdeeld", description: `Verdeeld naar ${data.distributed} partner(s): ${data.partners?.join(", ")}` });
       setDistributing(null);
     },
     onError: (e) => {
@@ -79,13 +91,14 @@ export default function Leads() {
 
   const distributeAll = useMutation({
     mutationFn: async () => {
-      const newLeads = leads?.filter((l) => l.status === "new") ?? [];
+      // Fetch all new leads for bulk distribution
+      const { data: newLeads } = await supabase.from("leads").select("id").eq("status", "new");
       const results = [];
-      for (const lead of newLeads) {
+      for (const lead of newLeads ?? []) {
         const { data, error } = await supabase.functions.invoke("distribute-lead", {
           body: { lead_id: lead.id },
         });
-        results.push({ lead: lead.name, ...(data ?? {}), error: error?.message });
+        results.push({ ...(data ?? {}), error: error?.message });
       }
       return results;
     },
@@ -99,15 +112,28 @@ export default function Leads() {
     },
   });
 
-  const filtered = leads?.filter((l) => {
-    const matchesSearch = !search ||
-      l.name.toLowerCase().includes(search.toLowerCase()) ||
-      l.email?.toLowerCase().includes(search.toLowerCase()) ||
-      l.postcode.includes(search);
-    const matchesStatus = statusFilter === "all" || l.status === statusFilter;
-    const matchesProduct = productFilter === "all" || l.product === productFilter;
-    return matchesSearch && matchesStatus && matchesProduct;
-  });
+  const handleExport = async () => {
+    let query = supabase.from("leads").select("*").order("created_at", { ascending: false });
+    if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,postcode.ilike.%${search}%`);
+    if (statusFilter !== "all") query = query.eq("status", statusFilter as any);
+    if (productFilter !== "all") query = query.eq("product", productFilter as any);
+    const { data } = await query;
+    if (data?.length) {
+      downloadCSV(
+        data.map((l) => ({
+          Naam: l.name,
+          Email: l.email ?? "",
+          Telefoon: l.phone ?? "",
+          Postcode: l.postcode,
+          Product: productLabels[l.product] ?? l.product,
+          Status: statusMap[l.status]?.label ?? l.status,
+          Bron: l.campaign_source ?? "",
+          Datum: format(new Date(l.created_at), "dd-MM-yyyy HH:mm"),
+        })),
+        `leads-export-${format(new Date(), "yyyy-MM-dd")}.csv`
+      );
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -117,11 +143,14 @@ export default function Leads() {
           <p className="text-muted-foreground">Beheer en bekijk alle binnenkomende leads</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleExport}>
+            <Download className="mr-1 h-3.5 w-3.5" /> Export CSV
+          </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => distributeAll.mutate()}
-            disabled={distributeAll.isPending || !leads?.some((l) => l.status === "new")}
+            disabled={distributeAll.isPending}
           >
             {distributeAll.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1 h-3.5 w-3.5" />}
             Alle nieuwe verdelen
@@ -134,9 +163,9 @@ export default function Leads() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Zoek op naam, email, postcode..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <Input placeholder="Zoek op naam, email, postcode..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} className="pl-9" />
         </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(0); }}>
           <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Alle statussen</SelectItem>
@@ -145,7 +174,7 @@ export default function Leads() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={productFilter} onValueChange={setProductFilter}>
+        <Select value={productFilter} onValueChange={(v) => { setProductFilter(v); setPage(0); }}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="Product" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Alle producten</SelectItem>
@@ -162,60 +191,63 @@ export default function Leads() {
             <div className="flex min-h-[200px] items-center justify-center">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
             </div>
-          ) : !filtered?.length ? (
+          ) : !leads.length ? (
             <div className="flex min-h-[200px] items-center justify-center">
               <p className="text-sm text-muted-foreground">
-                {leads?.length ? "Geen leads gevonden met deze filters." : "Nog geen leads ontvangen."}
+                {count > 0 ? "Geen leads gevonden met deze filters." : "Nog geen leads ontvangen."}
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Naam</TableHead>
-                  <TableHead>Postcode</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Bron</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Datum</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((l) => {
-                  const status = statusMap[l.status];
-                  return (
-                    <TableRow key={l.id}>
-                      <TableCell className="font-medium">{l.name}</TableCell>
-                      <TableCell>{l.postcode}</TableCell>
-                      <TableCell><Badge variant="outline">{productLabels[l.product]}</Badge></TableCell>
-                      <TableCell className="text-muted-foreground">{l.email || "—"}</TableCell>
-                      <TableCell className="text-muted-foreground">{l.campaign_source || "—"}</TableCell>
-                      <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
-                      <TableCell className="text-muted-foreground text-xs">{format(new Date(l.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
-                      <TableCell>
-                        {l.status === "new" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            disabled={distributing === l.id}
-                            onClick={() => distributeMutation.mutate(l.id)}
-                          >
-                            {distributing === l.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Play className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Naam</TableHead>
+                    <TableHead>Postcode</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Bron</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Datum</TableHead>
+                    <TableHead className="w-10" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {leads.map((l) => {
+                    const status = statusMap[l.status];
+                    return (
+                      <TableRow key={l.id} className="cursor-pointer" onClick={() => navigate(`/leads/${l.id}`)}>
+                        <TableCell className="font-medium">{l.name}</TableCell>
+                        <TableCell>{l.postcode}</TableCell>
+                        <TableCell><Badge variant="outline">{productLabels[l.product]}</Badge></TableCell>
+                        <TableCell className="text-muted-foreground">{l.email || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground">{l.campaign_source || "—"}</TableCell>
+                        <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{format(new Date(l.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
+                        <TableCell>
+                          {l.status === "new" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              disabled={distributing === l.id}
+                              onClick={(e) => { e.stopPropagation(); distributeMutation.mutate(l.id); }}
+                            >
+                              {distributing === l.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Play className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              <PaginationControls page={page} totalPages={totalPages} hasNext={hasNext} hasPrev={hasPrev} onPageChange={setPage} count={count} pageSize={pageSize} />
+            </>
           )}
         </CardContent>
       </Card>

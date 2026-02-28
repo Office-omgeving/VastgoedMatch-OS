@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
 import { useAuth } from "@/hooks/useAuth";
 import { usePartnerRole } from "@/hooks/usePartnerRole";
 import { AppLayout } from "@/components/AppLayout";
@@ -11,10 +12,12 @@ import Dashboard from "./pages/Dashboard";
 import Partners from "./pages/Partners";
 import PartnerDetail from "./pages/PartnerDetail";
 import Leads from "./pages/Leads";
+import LeadDetail from "./pages/LeadDetail";
 import Distributions from "./pages/Distributions";
 import Invoices from "./pages/Invoices";
 import SettingsPage from "./pages/SettingsPage";
 import PartnerPortal from "./pages/PartnerPortal";
+import ActivityLog from "./pages/ActivityLog";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -35,7 +38,6 @@ function ProtectedRoutes() {
     return <Navigate to="/auth" replace />;
   }
 
-  // Partner users go to the partner portal
   if (partnerId && !isAdmin) {
     return <PartnerPortal />;
   }
@@ -53,27 +55,31 @@ function AuthRoute() {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/auth" element={<AuthRoute />} />
-          <Route element={<ProtectedRoutes />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/partners" element={<Partners />} />
-            <Route path="/partners/:id" element={<PartnerDetail />} />
-            <Route path="/leads" element={<Leads />} />
-            <Route path="/distributions" element={<Distributions />} />
-            <Route path="/invoices" element={<Invoices />} />
-            <Route path="/settings" element={<SettingsPage />} />
-          </Route>
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            <Route path="/auth" element={<AuthRoute />} />
+            <Route element={<ProtectedRoutes />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/partners" element={<Partners />} />
+              <Route path="/partners/:id" element={<PartnerDetail />} />
+              <Route path="/leads" element={<Leads />} />
+              <Route path="/leads/:id" element={<LeadDetail />} />
+              <Route path="/distributions" element={<Distributions />} />
+              <Route path="/invoices" element={<Invoices />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/activity" element={<ActivityLog />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </ThemeProvider>
 );
 
 export default App;

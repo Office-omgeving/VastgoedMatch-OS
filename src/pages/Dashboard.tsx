@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers, AlertTriangle } from "lucide-react";
-import { startOfDay, startOfMonth, endOfMonth } from "date-fns";
+import { startOfDay, startOfWeek, startOfMonth, startOfQuarter, startOfYear, endOfDay, endOfMonth, subDays, subMonths, subWeeks, subQuarters, subYears } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 const productLabels: Record<string, string> = {
@@ -16,55 +18,80 @@ const productLabels: Record<string, string> = {
   vastgoed: "Vastgoed",
 };
 
+type DateRange = "week" | "month" | "quarter" | "year";
+
+function getDateRange(range: DateRange) {
+  const now = new Date();
+  let start: Date, end: Date, prevStart: Date, prevEnd: Date;
+  
+  switch (range) {
+    case "week":
+      start = startOfWeek(now, { weekStartsOn: 1 });
+      end = endOfDay(now);
+      prevStart = subWeeks(start, 1);
+      prevEnd = subWeeks(end, 1);
+      break;
+    case "month":
+      start = startOfMonth(now);
+      end = endOfDay(now);
+      prevStart = subMonths(start, 1);
+      prevEnd = subMonths(end, 1);
+      break;
+    case "quarter":
+      start = startOfQuarter(now);
+      end = endOfDay(now);
+      prevStart = subQuarters(start, 1);
+      prevEnd = subQuarters(end, 1);
+      break;
+    case "year":
+      start = startOfYear(now);
+      end = endOfDay(now);
+      prevStart = subYears(start, 1);
+      prevEnd = subYears(end, 1);
+      break;
+  }
+  return { start, end, prevStart, prevEnd };
+}
+
 export default function Dashboard() {
+  const [dateRange, setDateRange] = useState<DateRange>("month");
+  const { start, end, prevStart, prevEnd } = getDateRange(dateRange);
   const today = startOfDay(new Date());
-  const monthStart = startOfMonth(new Date());
-  const monthEnd = endOfMonth(new Date());
 
   const { data: stats } = useQuery({
-    queryKey: ["dashboard-stats"],
+    queryKey: ["dashboard-stats", dateRange],
     queryFn: async () => {
-      const [leadsToday, partnersActive, distToday, revenueMonth] = await Promise.all([
+      const [leadsToday, partnersActive, distToday, revenuePeriod, revenuePrev] = await Promise.all([
         supabase.from("leads").select("id", { count: "exact", head: true }).gte("created_at", today.toISOString()),
         supabase.from("partners").select("id", { count: "exact", head: true }).eq("status", "active"),
         supabase.from("distributions").select("id", { count: "exact", head: true }).gte("created_at", today.toISOString()),
-        supabase.from("distributions").select("price_cents").gte("created_at", monthStart.toISOString()).lte("created_at", monthEnd.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("distributions").select("price_cents").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("distributions").select("price_cents").gte("created_at", prevStart.toISOString()).lte("created_at", prevEnd.toISOString()).eq("delivery_status", "delivered"),
       ]);
-      const revenue = revenueMonth.data?.reduce((sum, d) => sum + d.price_cents, 0) ?? 0;
+      const revenue = revenuePeriod.data?.reduce((sum, d) => sum + d.price_cents, 0) ?? 0;
+      const prevRevenue = revenuePrev.data?.reduce((sum, d) => sum + d.price_cents, 0) ?? 0;
+      const revenueChange = prevRevenue > 0 ? ((revenue - prevRevenue) / prevRevenue) * 100 : 0;
       return {
         leadsToday: leadsToday.count ?? 0,
         partnersActive: partnersActive.count ?? 0,
         distToday: distToday.count ?? 0,
         revenueMonth: revenue,
+        revenueChange,
       };
     },
   });
 
   const { data: productStats } = useQuery({
-    queryKey: ["dashboard-product-stats"],
+    queryKey: ["dashboard-product-stats", dateRange],
     queryFn: async () => {
       const [leadsRes, distRes, creditsRes] = await Promise.all([
-        supabase
-          .from("leads")
-          .select("product")
-          .gte("created_at", monthStart.toISOString())
-          .lte("created_at", monthEnd.toISOString()),
-        supabase
-          .from("distributions")
-          .select("id, price_cents, leads:lead_id (product)")
-          .gte("created_at", monthStart.toISOString())
-          .lte("created_at", monthEnd.toISOString())
-          .eq("delivery_status", "delivered"),
-        supabase
-          .from("credit_requests")
-          .select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (product))")
-          .eq("status", "approved"),
+        supabase.from("leads").select("product").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()),
+        supabase.from("distributions").select("id, price_cents, leads:lead_id (product)").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("credit_requests").select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (product))").eq("status", "approved"),
       ]);
 
       const leadsPerProduct = new Map<string, number>();
-      leadsRes.data?.forEach((l) => {
-        leadsPerProduct.set(l.product, (leadsPerProduct.get(l.product) ?? 0) + 1);
-      });
+      leadsRes.data?.forEach((l) => leadsPerProduct.set(l.product, (leadsPerProduct.get(l.product) ?? 0) + 1));
 
       const distPerProduct = new Map<string, { count: number; revenue: number }>();
       distRes.data?.forEach((d) => {
@@ -86,11 +113,7 @@ export default function Dashboard() {
         creditPerProduct.set(product, ex);
       });
 
-      const allProducts = new Set([
-        ...leadsPerProduct.keys(),
-        ...distPerProduct.keys(),
-        ...creditPerProduct.keys(),
-      ]);
+      const allProducts = new Set([...leadsPerProduct.keys(), ...distPerProduct.keys(), ...creditPerProduct.keys()]);
 
       return Array.from(allProducts)
         .filter((p) => p !== "onbekend")
@@ -101,15 +124,10 @@ export default function Dashboard() {
           const netRevenue = dist.revenue - credit.amount;
           const creditRate = dist.count > 0 ? (credit.count / dist.count) * 100 : 0;
           return {
-            product,
-            label: productLabels[product] ?? product,
-            leadsIn: leads,
-            sold: dist.count,
-            credited: credit.count,
-            grossRevenue: dist.revenue,
-            creditAmount: credit.amount,
-            netRevenue,
-            creditRate,
+            product, label: productLabels[product] ?? product,
+            leadsIn: leads, sold: dist.count, credited: credit.count,
+            grossRevenue: dist.revenue, creditAmount: credit.amount,
+            netRevenue, creditRate,
             avgPerLead: dist.count > 0 ? netRevenue / dist.count : 0,
           };
         })
@@ -118,12 +136,12 @@ export default function Dashboard() {
   });
 
   const { data: revenueByPartner } = useQuery({
-    queryKey: ["dashboard-revenue-partner"],
+    queryKey: ["dashboard-revenue-partner", dateRange],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("distributions")
         .select("partner_id, price_cents, partners:partner_id (name)")
-        .gte("created_at", monthStart.toISOString())
+        .gte("created_at", start.toISOString())
         .eq("delivery_status", "delivered");
       if (error) throw error;
       const grouped = new Map<string, { name: string; revenue: number; leads: number }>();
@@ -141,19 +159,14 @@ export default function Dashboard() {
   const { data: unsoldStats } = useQuery({
     queryKey: ["dashboard-unsold-stats"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("leads")
-        .select("status, product")
-        .in("status", ["new", "rejected", "duplicate", "blacklisted"]);
+      const { data, error } = await supabase.from("leads").select("status, product").in("status", ["new", "rejected", "duplicate", "blacklisted"]);
       if (error) throw error;
-
       const byStatus = new Map<string, number>();
       const byProduct = new Map<string, number>();
       data?.forEach((l) => {
         byStatus.set(l.status, (byStatus.get(l.status) ?? 0) + 1);
         byProduct.set(l.product, (byProduct.get(l.product) ?? 0) + 1);
       });
-
       return {
         total: data?.length ?? 0,
         byStatus: Object.fromEntries(byStatus) as Record<string, number>,
@@ -165,11 +178,7 @@ export default function Dashboard() {
   const { data: recentLeads } = useQuery({
     queryKey: ["dashboard-recent-leads"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("leads")
-        .select("id, name, postcode, product, status, created_at")
-        .order("created_at", { ascending: false })
-        .limit(5);
+      const { data, error } = await supabase.from("leads").select("id, name, postcode, product, status, created_at").order("created_at", { ascending: false }).limit(5);
       if (error) throw error;
       return data;
     },
@@ -179,7 +188,14 @@ export default function Dashboard() {
     { title: "Leads Vandaag", value: String(stats?.leadsToday ?? 0), icon: FileInput, sub: "binnenkomende leads" },
     { title: "Actieve Partners", value: String(stats?.partnersActive ?? 0), icon: Users, sub: "partners actief" },
     { title: "Distributies Vandaag", value: String(stats?.distToday ?? 0), icon: Route, sub: "leads verdeeld" },
-    { title: "Omzet (maand)", value: `€${((stats?.revenueMonth ?? 0) / 100).toFixed(0)}`, icon: Receipt, sub: "afgeleverde leads" },
+    {
+      title: "Omzet (periode)",
+      value: `€${((stats?.revenueMonth ?? 0) / 100).toFixed(0)}`,
+      icon: Receipt,
+      sub: stats?.revenueChange
+        ? `${stats.revenueChange > 0 ? "+" : ""}${stats.revenueChange.toFixed(1)}% t.o.v. vorige periode`
+        : "afgeleverde leads",
+    },
   ];
 
   const partnerChartData = revenueByPartner?.slice(0, 8).map((p) => ({
@@ -195,9 +211,20 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground">Overzicht van je lead distributie</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-muted-foreground">Overzicht van je lead distributie</p>
+        </div>
+        <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
+          <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="week">Deze week</SelectItem>
+            <SelectItem value="month">Deze maand</SelectItem>
+            <SelectItem value="quarter">Dit kwartaal</SelectItem>
+            <SelectItem value="year">Dit jaar</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {/* KPI cards */}
@@ -219,10 +246,8 @@ export default function Dashboard() {
       {/* Performance per Dienst */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Layers className="h-4 w-4" /> Performance per Dienst
-          </CardTitle>
-          <CardDescription>Leads, verkopen, crediteringen en marge per product — deze maand</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-base"><Layers className="h-4 w-4" /> Performance per Dienst</CardTitle>
+          <CardDescription>Leads, verkopen, crediteringen en marge per product</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {!productStats?.length ? (
@@ -291,9 +316,7 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="h-4 w-4" /> Omzet per Partner
-            </CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="h-4 w-4" /> Omzet per Partner</CardTitle>
           </CardHeader>
           <CardContent>
             {partnerChartData.length > 0 ? (
@@ -314,9 +337,7 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="h-4 w-4" /> Netto vs Crediteringen per Dienst
-            </CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><TrendingUp className="h-4 w-4" /> Netto vs Crediteringen per Dienst</CardTitle>
           </CardHeader>
           <CardContent>
             {productChartData.length > 0 ? (
@@ -340,9 +361,7 @@ export default function Dashboard() {
       {/* Niet-verkochte leads */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <AlertTriangle className="h-4 w-4" /> Niet-verkochte Leads
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-4 w-4" /> Niet-verkochte Leads</CardTitle>
           <CardDescription>Leads die nog niet verdeeld zijn en waarom</CardDescription>
         </CardHeader>
         <CardContent>
