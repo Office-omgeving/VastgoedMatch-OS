@@ -37,6 +37,7 @@ interface NewProductForm {
   max_leads_per_month: string;
   priority_score: string;
   webhook_url: string;
+  delivery_email: string;
   max_credit_percentage: string;
 }
 
@@ -48,6 +49,7 @@ const emptyForm: NewProductForm = {
   max_leads_per_month: "",
   priority_score: "50",
   webhook_url: "",
+  delivery_email: "",
   max_credit_percentage: "15",
 };
 
@@ -83,8 +85,9 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
         max_leads_per_month: form.max_leads_per_month ? parseInt(form.max_leads_per_month) : null,
         priority_score: parseInt(form.priority_score) || 50,
         webhook_url: form.webhook_url || null,
+        delivery_email: form.delivery_email || null,
         max_credit_percentage: parseInt(form.max_credit_percentage) || 15,
-      });
+      } as any);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -105,8 +108,9 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
         max_leads_per_month: editForm.max_leads_per_month ? parseInt(editForm.max_leads_per_month) : null,
         priority_score: parseInt(editForm.priority_score) || 50,
         webhook_url: editForm.webhook_url || null,
+        delivery_email: editForm.delivery_email || null,
         max_credit_percentage: parseInt(editForm.max_credit_percentage) || 15,
-      }).eq("id", id);
+      } as any).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -144,6 +148,7 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
       max_leads_per_month: p.max_leads_per_month != null ? String(p.max_leads_per_month) : "",
       priority_score: String(p.priority_score),
       webhook_url: p.webhook_url || "",
+      delivery_email: (p as any).delivery_email || "",
       max_credit_percentage: String(p.max_credit_percentage ?? 15),
     });
   };
@@ -209,9 +214,15 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
                 <Input type="number" min={0} max={100} value={form.max_credit_percentage} onChange={(e) => setForm({ ...form, max_credit_percentage: e.target.value })} className="mt-1" />
               </div>
             </div>
-            <div>
-              <Label className="text-xs">Webhook URL</Label>
-              <Input placeholder="https://..." value={form.webhook_url} onChange={(e) => setForm({ ...form, webhook_url: e.target.value })} className="mt-1" />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Webhook URL</Label>
+                <Input placeholder="https://..." value={form.webhook_url} onChange={(e) => setForm({ ...form, webhook_url: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-xs">Delivery E-mail</Label>
+                <Input type="email" placeholder="leads@partner.nl" value={form.delivery_email} onChange={(e) => setForm({ ...form, delivery_email: e.target.value })} className="mt-1" />
+              </div>
             </div>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="outline" onClick={() => { setShowForm(false); setForm(emptyForm); }}>Annuleren</Button>
@@ -241,6 +252,7 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
                 <TableHead className="text-right">Prioriteit</TableHead>
                 <TableHead className="text-right">Max credit %</TableHead>
                 <TableHead>Webhook</TableHead>
+                <TableHead>E-mail</TableHead>
                 <TableHead className="w-20" />
               </TableRow>
             </TableHeader>
@@ -264,6 +276,7 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
                     <TableCell><Input type="number" className="h-8 w-16 text-right" min={1} max={100} value={editForm.priority_score} onChange={(e) => setEditForm({ ...editForm, priority_score: e.target.value })} /></TableCell>
                     <TableCell><Input type="number" className="h-8 w-16 text-right" min={0} max={100} value={editForm.max_credit_percentage} onChange={(e) => setEditForm({ ...editForm, max_credit_percentage: e.target.value })} /></TableCell>
                     <TableCell><Input className="h-8 w-32" placeholder="https://..." value={editForm.webhook_url} onChange={(e) => setEditForm({ ...editForm, webhook_url: e.target.value })} /></TableCell>
+                    <TableCell><Input type="email" className="h-8 w-36" placeholder="leads@..." value={editForm.delivery_email} onChange={(e) => setEditForm({ ...editForm, delivery_email: e.target.value })} /></TableCell>
                     <TableCell>
                       <div className="flex gap-1">
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateMutation.mutate(p.id)}>
@@ -289,6 +302,7 @@ export function PartnerProducts({ partnerId }: PartnerProductsProps) {
                     <TableCell className="text-right">{p.priority_score}</TableCell>
                     <TableCell className="text-right">{p.max_credit_percentage}%</TableCell>
                     <TableCell className="max-w-[120px] truncate text-xs text-muted-foreground">{p.webhook_url || "—"}</TableCell>
+                    <TableCell className="max-w-[120px] truncate text-xs text-muted-foreground">{(p as any).delivery_email || "—"}</TableCell>
                     <TableCell>
                       <div className="flex gap-1">
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(p)}>

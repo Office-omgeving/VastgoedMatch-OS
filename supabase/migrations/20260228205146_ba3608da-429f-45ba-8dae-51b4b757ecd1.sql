@@ -1,0 +1,1 @@
+ALTER TABLE public.partner_products ADD COLUMN delivery_email text NULL;

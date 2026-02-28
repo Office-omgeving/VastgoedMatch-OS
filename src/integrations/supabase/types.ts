@@ -238,6 +238,7 @@ export type Database = {
         Row: {
           created_at: string
           custom_price_cents: number | null
+          delivery_email: string | null
           distribution_type: Database["public"]["Enums"]["distribution_type"]
           id: string
           lead_price_cents: number
@@ -252,6 +253,7 @@ export type Database = {
         Insert: {
           created_at?: string
           custom_price_cents?: number | null
+          delivery_email?: string | null
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
@@ -266,6 +268,7 @@ export type Database = {
         Update: {
           created_at?: string
           custom_price_cents?: number | null
+          delivery_email?: string | null
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
