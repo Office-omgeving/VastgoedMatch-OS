@@ -103,6 +103,47 @@ export type Database = {
           },
         ]
       }
+      delivery_logs: {
+        Row: {
+          channel: string
+          created_at: string
+          distribution_id: string
+          error_message: string | null
+          id: string
+          status: string
+          status_code: number | null
+          target_url: string | null
+        }
+        Insert: {
+          channel: string
+          created_at?: string
+          distribution_id: string
+          error_message?: string | null
+          id?: string
+          status: string
+          status_code?: number | null
+          target_url?: string | null
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          distribution_id?: string
+          error_message?: string | null
+          id?: string
+          status?: string
+          status_code?: number | null
+          target_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_logs_distribution_id_fkey"
+            columns: ["distribution_id"]
+            isOneToOne: false
+            referencedRelation: "distributions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       distributions: {
         Row: {
           created_at: string

@@ -247,16 +247,38 @@ Deno.serve(async (req) => {
     };
 
     for (const pp of toDistribute) {
+      const distRecord = inserted?.find((i) => i.partner_id === pp.partner_id);
+      const distId = distRecord?.id;
+
       // Webhook delivery
       if (pp.webhook_url) {
         try {
-          await fetch(pp.webhook_url, {
+          const res = await fetch(pp.webhook_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ lead: leadPayload }),
           });
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "webhook",
+              status: res.ok ? "success" : "failed",
+              status_code: res.status,
+              error_message: res.ok ? null : await res.text().catch(() => null),
+              target_url: pp.webhook_url,
+            });
+          }
         } catch (e) {
           console.error(`Webhook failed for partner ${pp.partner_id}:`, e);
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "webhook",
+              status: "failed",
+              error_message: String(e),
+              target_url: pp.webhook_url,
+            });
+          }
         }
       }
 
@@ -265,7 +287,7 @@ Deno.serve(async (req) => {
       if (deliveryEmail) {
         try {
           const emailUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-lead-email`;
-          await fetch(emailUrl, {
+          const res = await fetch(emailUrl, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -273,8 +295,28 @@ Deno.serve(async (req) => {
             },
             body: JSON.stringify({ to: deliveryEmail, lead: leadPayload }),
           });
+          const result = await res.json().catch(() => ({}));
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "email",
+              status: res.ok ? "success" : "failed",
+              status_code: res.status,
+              error_message: res.ok ? null : JSON.stringify(result),
+              target_url: deliveryEmail,
+            });
+          }
         } catch (e) {
           console.error(`Email delivery failed for partner ${pp.partner_id}:`, e);
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "email",
+              status: "failed",
+              error_message: String(e),
+              target_url: deliveryEmail,
+            });
+          }
         }
       }
     }
