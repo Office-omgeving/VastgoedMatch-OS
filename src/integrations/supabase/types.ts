@@ -396,6 +396,7 @@ export type Database = {
           contact_name: string | null
           contact_phone: string | null
           created_at: string
+          crm_api_key: string | null
           distribution_type: Database["public"]["Enums"]["distribution_type"]
           google_sheet_url: string | null
           id: string
@@ -415,6 +416,7 @@ export type Database = {
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
+          crm_api_key?: string | null
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           google_sheet_url?: string | null
           id?: string
@@ -434,6 +436,7 @@ export type Database = {
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
+          crm_api_key?: string | null
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           google_sheet_url?: string | null
           id?: string

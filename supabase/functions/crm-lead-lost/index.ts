@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-client-info, apikey, content-type, x-crm-api-key, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 Deno.serve(async (req) => {
@@ -12,6 +12,33 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const apiKey = req.headers.get("x-crm-api-key");
+    if (!apiKey) {
+      return new Response(
+        JSON.stringify({ error: "x-crm-api-key header is verplicht" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+
+    // Validate API key and get partner
+    const { data: partner, error: partnerError } = await supabase
+      .from("partners")
+      .select("id, name")
+      .eq("crm_api_key", apiKey)
+      .single();
+
+    if (partnerError || !partner) {
+      return new Response(
+        JSON.stringify({ error: "Ongeldige API key" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const body = await req.json();
     const { email, phone, status, reason } = body as {
       email?: string;
@@ -20,7 +47,6 @@ Deno.serve(async (req) => {
       reason?: string;
     };
 
-    // Validate input
     if (!email && !phone) {
       return new Response(
         JSON.stringify({ error: "email of phone is verplicht" }),
@@ -35,12 +61,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
-    // Find matching lead(s) by email or phone
+    // Find matching leads
     let query = supabase.from("leads").select("id");
     if (email) {
       query = query.eq("email", email.trim().toLowerCase());
@@ -60,21 +81,22 @@ Deno.serve(async (req) => {
 
     const leadIds = leads.map((l) => l.id);
 
-    // Find distributions for these leads that don't already have a credit request
+    // Find distributions for THIS partner only
     const { data: distributions, error: distError } = await supabase
       .from("distributions")
       .select("id, partner_id, lead_id")
-      .in("lead_id", leadIds);
+      .in("lead_id", leadIds)
+      .eq("partner_id", partner.id);
     if (distError) throw distError;
 
     if (!distributions?.length) {
       return new Response(
-        JSON.stringify({ error: "Geen distributies gevonden voor deze lead", matched: 0 }),
+        JSON.stringify({ error: "Geen distributies gevonden voor deze partner", matched: 0 }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // Check which distributions already have credit requests
+    // Check existing credit requests
     const distIds = distributions.map((d) => d.id);
     const { data: existingCredits } = await supabase
       .from("credit_requests")
@@ -91,7 +113,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Map CRM reason to credit_reason enum, default to 'geen_koopintentie'
     const reasonMap: Record<string, string> = {
       lost: "geen_koopintentie",
       no_interest: "geen_koopintentie",
@@ -101,12 +122,11 @@ Deno.serve(async (req) => {
     };
     const creditReason = reasonMap[reason ?? "lost"] ?? "geen_koopintentie";
 
-    // Create credit requests for all eligible distributions
     const inserts = eligibleDists.map((d) => ({
       distribution_id: d.id,
       partner_id: d.partner_id,
       reason: creditReason,
-      notes: `Automatisch aangemaakt via CRM webhook (status: ${status})`,
+      notes: `Automatisch via CRM webhook (${partner.name})`,
     }));
 
     const { data: created, error: insertError } = await supabase
@@ -118,6 +138,7 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         message: "Crediteringen aangemaakt",
+        partner: partner.name,
         created: created?.length ?? 0,
         credit_requests: created,
       }),
