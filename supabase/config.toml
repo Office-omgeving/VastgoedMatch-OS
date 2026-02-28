@@ -1,4 +1,7 @@
 project_id = "deoqjqcxoebhanyzrtyx"
 
 [functions.distribute-lead]
-verify_jwt = true
+verify_jwt = false
+
+[functions.receive-lead]
+verify_jwt = false
