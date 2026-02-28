@@ -1,77 +1,181 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Download, Receipt } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Download, Receipt, FileText, Eye, CreditCard, AlertTriangle } from "lucide-react";
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { nl } from "date-fns/locale";
 
-const statusColors: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  draft: "outline",
-  sent: "secondary",
-  paid: "default",
-  overdue: "destructive",
+const productLabels: Record<string, string> = {
+  zonnepanelen: "Zonnepanelen",
+  warmtepomp: "Warmtepomp",
+  isolatie: "Isolatie",
+  laadpaal: "Laadpaal",
+  batterij: "Batterij",
+  hybride_warmtepomp: "Hybride Warmtepomp",
 };
+
+const creditReasonLabels: Record<string, string> = {
+  geen_koopintentie: "Geen koopintentie",
+  project_meer_dan_1_jaar: "Project +1 jaar",
+  niet_aan_lijn_gekregen: "Niet aan lijn gekregen",
+  dubbele_lead: "Dubbele lead",
+};
+
+interface PartnerInvoiceData {
+  id: string;
+  name: string;
+  email: string | null;
+  leads: DistributionLead[];
+  approvedCredits: CreditInfo[];
+  totalCents: number;
+  creditCents: number;
+  netCents: number;
+}
+
+interface DistributionLead {
+  distribution_id: string;
+  price_cents: number;
+  delivered_at: string | null;
+  created_at: string;
+  lead_name: string;
+  lead_email: string | null;
+  lead_phone: string | null;
+  lead_postcode: string;
+  lead_product: string;
+}
+
+interface CreditInfo {
+  distribution_id: string;
+  reason: string;
+  price_cents: number;
+  lead_name: string;
+}
 
 export default function Invoices() {
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [detailPartner, setDetailPartner] = useState<PartnerInvoiceData | null>(null);
   const periodStart = startOfMonth(subMonths(new Date(), periodOffset));
   const periodEnd = endOfMonth(periodStart);
+  const periodLabel = format(periodStart, "MMMM yyyy", { locale: nl });
 
-  // Get distributions grouped by partner for the period
-  const { data: partnerRevenue, isLoading } = useQuery({
-    queryKey: ["partner-revenue", periodOffset],
+  const { data: partnerInvoices, isLoading } = useQuery({
+    queryKey: ["invoices-full", periodOffset],
     queryFn: async () => {
-      const { data, error } = await supabase
+      // Fetch distributions with leads for period
+      const { data: distributions, error } = await supabase
         .from("distributions")
         .select(`
-          partner_id,
-          price_cents,
-          partners:partner_id (name, contact_email)
+          id, partner_id, price_cents, delivery_status, delivered_at, created_at,
+          partners:partner_id (id, name, contact_email),
+          leads:lead_id (name, email, phone, postcode, product)
         `)
         .gte("created_at", periodStart.toISOString())
         .lte("created_at", periodEnd.toISOString())
         .eq("delivery_status", "delivered");
       if (error) throw error;
 
+      // Fetch approved credits for the period's distributions
+      const distIds = distributions?.map((d) => d.id) ?? [];
+      let credits: any[] = [];
+      if (distIds.length > 0) {
+        const { data: creditData } = await supabase
+          .from("credit_requests")
+          .select("distribution_id, reason, status")
+          .in("distribution_id", distIds)
+          .eq("status", "approved");
+        credits = creditData ?? [];
+      }
+
+      const creditSet = new Set(credits.map((c) => c.distribution_id));
+      const creditMap = new Map(credits.map((c) => [c.distribution_id, c.reason]));
+
       // Group by partner
-      const grouped = new Map<string, { name: string; email: string | null; totalCents: number; leads: number }>();
-      data?.forEach((d) => {
+      const grouped = new Map<string, PartnerInvoiceData>();
+      distributions?.forEach((d) => {
         const partner = d.partners as any;
-        const existing = grouped.get(d.partner_id) || {
-          name: partner?.name || "Onbekend",
-          email: partner?.contact_email || null,
-          totalCents: 0,
-          leads: 0,
+        const lead = d.leads as any;
+        if (!partner) return;
+
+        if (!grouped.has(d.partner_id)) {
+          grouped.set(d.partner_id, {
+            id: d.partner_id,
+            name: partner.name,
+            email: partner.contact_email,
+            leads: [],
+            approvedCredits: [],
+            totalCents: 0,
+            creditCents: 0,
+            netCents: 0,
+          });
+        }
+
+        const entry = grouped.get(d.partner_id)!;
+        const leadRow: DistributionLead = {
+          distribution_id: d.id,
+          price_cents: d.price_cents,
+          delivered_at: d.delivered_at,
+          created_at: d.created_at,
+          lead_name: lead?.name ?? "Onbekend",
+          lead_email: lead?.email ?? null,
+          lead_phone: lead?.phone ?? null,
+          lead_postcode: lead?.postcode ?? "",
+          lead_product: lead?.product ?? "",
         };
-        existing.totalCents += d.price_cents;
-        existing.leads += 1;
-        grouped.set(d.partner_id, existing);
+
+        entry.leads.push(leadRow);
+        entry.totalCents += d.price_cents;
+
+        if (creditSet.has(d.id)) {
+          entry.creditCents += d.price_cents;
+          entry.approvedCredits.push({
+            distribution_id: d.id,
+            reason: creditMap.get(d.id) ?? "",
+            price_cents: d.price_cents,
+            lead_name: lead?.name ?? "Onbekend",
+          });
+        }
       });
-      return Array.from(grouped.entries()).map(([id, v]) => ({ id, ...v }));
+
+      // Calculate net
+      grouped.forEach((v) => {
+        v.netCents = v.totalCents - v.creditCents;
+      });
+
+      return Array.from(grouped.values()).sort((a, b) => b.netCents - a.netCents);
     },
   });
 
-  const totalRevenue = partnerRevenue?.reduce((sum, p) => sum + p.totalCents, 0) ?? 0;
-  const totalLeads = partnerRevenue?.reduce((sum, p) => sum + p.leads, 0) ?? 0;
+  const totalGross = partnerInvoices?.reduce((s, p) => s + p.totalCents, 0) ?? 0;
+  const totalCredits = partnerInvoices?.reduce((s, p) => s + p.creditCents, 0) ?? 0;
+  const totalNet = totalGross - totalCredits;
+  const totalLeads = partnerInvoices?.reduce((s, p) => s + p.leads.length, 0) ?? 0;
 
-  const exportCSV = () => {
-    if (!partnerRevenue?.length) return;
-    const header = "Partner,Email,Leads,Bedrag\n";
-    const rows = partnerRevenue.map((p) =>
-      `"${p.name}","${p.email || ""}",${p.leads},${(p.totalCents / 100).toFixed(2)}`
-    ).join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `facturatie-${format(periodStart, "yyyy-MM")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const exportSummaryCSV = () => {
+    if (!partnerInvoices?.length) return;
+    const header = "Partner,Email,Leads,Bruto,Crediteringen,Netto\n";
+    const rows = partnerInvoices
+      .map((p) =>
+        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
+      )
+      .join("\n");
+    downloadCSV(header + rows, `facturatie-overzicht-${format(periodStart, "yyyy-MM")}.csv`);
+  };
+
+  const exportPartnerLeadsCSV = (p: PartnerInvoiceData) => {
+    const creditedIds = new Set(p.approvedCredits.map((c) => c.distribution_id));
+    const header = "Datum,Naam,Email,Telefoon,Postcode,Product,Bedrag,Gecrediteerd\n";
+    const rows = p.leads
+      .map((l) =>
+        `"${format(new Date(l.created_at), "dd-MM-yyyy")}","${l.lead_name}","${l.lead_email || ""}","${l.lead_phone || ""}","${l.lead_postcode}","${productLabels[l.lead_product] || l.lead_product}",${(l.price_cents / 100).toFixed(2)},${creditedIds.has(l.distribution_id) ? "Ja" : "Nee"}`
+      )
+      .join("\n");
+    downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(periodStart, "yyyy-MM")}.csv`);
   };
 
   return (
@@ -79,36 +183,55 @@ export default function Invoices() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Facturatie</h1>
-          <p className="text-muted-foreground">Facturatie-overzichten per partner en periode</p>
+          <p className="text-muted-foreground">Factuuroverzichten per partner met lead-details en crediteringen</p>
         </div>
         <div className="flex gap-2">
           <Select value={String(periodOffset)} onValueChange={(v) => setPeriodOffset(Number(v))}>
             <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
                 <SelectItem key={i} value={String(i)}>
                   {format(startOfMonth(subMonths(new Date(), i)), "MMMM yyyy", { locale: nl })}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={exportCSV} disabled={!partnerRevenue?.length}>
-            <Download className="mr-2 h-4 w-4" />
-            CSV Export
+          <Button variant="outline" onClick={exportSummaryCSV} disabled={!partnerInvoices?.length}>
+            <Download className="mr-2 h-4 w-4" /> Overzicht CSV
           </Button>
         </div>
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Totale Omzet</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
             <Receipt className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">€{(totalRevenue / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">{format(periodStart, "MMMM yyyy", { locale: nl })}</p>
+            <div className="text-2xl font-bold">€{(totalGross / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">{periodLabel}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Crediteringen</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">goedgekeurd</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Netto te Factureren</CardTitle>
+            <CreditCard className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-primary">€{(totalNet / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">{partnerInvoices?.length ?? 0} partners</p>
           </CardContent>
         </Card>
         <Card>
@@ -120,47 +243,68 @@ export default function Invoices() {
             <p className="text-xs text-muted-foreground">afgeleverd</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Partners</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{partnerRevenue?.length ?? 0}</div>
-            <p className="text-xs text-muted-foreground">met omzet deze periode</p>
-          </CardContent>
-        </Card>
       </div>
 
       {/* Partner breakdown */}
       <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Per Partner</CardTitle>
+          <CardDescription>Klik op een partner voor details en lead-download</CardDescription>
+        </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex min-h-[200px] items-center justify-center">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
             </div>
-          ) : !partnerRevenue?.length ? (
+          ) : !partnerInvoices?.length ? (
             <div className="flex min-h-[200px] items-center justify-center">
-              <p className="text-sm text-muted-foreground">Geen facturatiegegevens voor deze periode.</p>
+              <p className="text-sm text-muted-foreground">Geen facturatiegegevens voor {periodLabel}.</p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Partner</TableHead>
-                  <TableHead>Email</TableHead>
                   <TableHead className="text-right">Leads</TableHead>
-                  <TableHead className="text-right">Bedrag</TableHead>
-                  <TableHead className="text-right">Gem. per lead</TableHead>
+                  <TableHead className="text-right">Bruto</TableHead>
+                  <TableHead className="text-right">Crediteringen</TableHead>
+                  <TableHead className="text-right">Netto</TableHead>
+                  <TableHead className="text-right">Gem./lead</TableHead>
+                  <TableHead className="w-32" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {partnerRevenue.map((p) => (
+                {partnerInvoices.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{p.email || "—"}</TableCell>
-                    <TableCell className="text-right">{p.leads}</TableCell>
-                    <TableCell className="text-right font-medium">€{(p.totalCents / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-muted-foreground">€{(p.totalCents / p.leads / 100).toFixed(2)}</TableCell>
+                    <TableCell>
+                      <div>
+                        <span className="font-medium">{p.name}</span>
+                        {p.email && <p className="text-xs text-muted-foreground">{p.email}</p>}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">{p.leads.length}</TableCell>
+                    <TableCell className="text-right">€{(p.totalCents / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-right">
+                      {p.creditCents > 0 ? (
+                        <span className="text-destructive">-€{(p.creditCents / 100).toFixed(2)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">€0,00</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">
+                      €{(p.netCents / p.leads.length / 100).toFixed(2)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetailPartner(p)}>
+                          <Eye className="h-3.5 w-3.5" /> Details
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => exportPartnerLeadsCSV(p)}>
+                          <Download className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -168,6 +312,161 @@ export default function Invoices() {
           )}
         </CardContent>
       </Card>
+
+      {/* Detail dialog */}
+      {detailPartner && (
+        <PartnerInvoiceDetail
+          partner={detailPartner}
+          periodLabel={periodLabel}
+          periodStart={periodStart}
+          onClose={() => setDetailPartner(null)}
+          onDownload={() => exportPartnerLeadsCSV(detailPartner)}
+        />
+      )}
     </div>
   );
+}
+
+function PartnerInvoiceDetail({
+  partner,
+  periodLabel,
+  periodStart,
+  onClose,
+  onDownload,
+}: {
+  partner: PartnerInvoiceData;
+  periodLabel: string;
+  periodStart: Date;
+  onClose: () => void;
+  onDownload: () => void;
+}) {
+  const creditedIds = new Set(partner.approvedCredits.map((c) => c.distribution_id));
+
+  return (
+    <Dialog open onOpenChange={() => onClose()}>
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5" />
+            Factuuroverzicht — {partner.name}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6">
+          {/* Invoice summary */}
+          <Card className="bg-muted/30">
+            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+              <div>
+                <p className="text-xs text-muted-foreground">Periode</p>
+                <p className="font-medium capitalize">{periodLabel}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Leads afgeleverd</p>
+                <p className="font-medium">{partner.leads.length}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Bruto bedrag</p>
+                <p className="font-medium">€{(partner.totalCents / 100).toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Crediteringen</p>
+                <p className="font-medium text-destructive">
+                  {partner.creditCents > 0 ? `-€${(partner.creditCents / 100).toFixed(2)}` : "€0,00"}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Net total */}
+          <div className="flex items-center justify-between rounded-lg border bg-primary/5 px-4 py-3">
+            <span className="text-sm font-medium">Netto te factureren</span>
+            <span className="text-xl font-bold text-primary">€{(partner.netCents / 100).toFixed(2)}</span>
+          </div>
+
+          {/* Approved credits breakdown */}
+          {partner.approvedCredits.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-muted-foreground">Goedgekeurde crediteringen ({partner.approvedCredits.length})</h3>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Lead</TableHead>
+                    <TableHead>Reden</TableHead>
+                    <TableHead className="text-right">Bedrag</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {partner.approvedCredits.map((c) => (
+                    <TableRow key={c.distribution_id}>
+                      <TableCell>{c.lead_name}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{creditReasonLabels[c.reason] ?? c.reason}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right text-destructive">-€{(c.price_cents / 100).toFixed(2)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {/* All leads */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-medium text-muted-foreground">Alle leads ({partner.leads.length})</h3>
+              <Button variant="outline" size="sm" onClick={onDownload}>
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Download CSV
+              </Button>
+            </div>
+            <div className="max-h-[300px] overflow-y-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Datum</TableHead>
+                    <TableHead>Naam</TableHead>
+                    <TableHead>Postcode</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead className="text-right">Bedrag</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {partner.leads.map((l) => (
+                    <TableRow key={l.distribution_id} className={creditedIds.has(l.distribution_id) ? "opacity-60 line-through" : ""}>
+                      <TableCell className="text-xs">{format(new Date(l.created_at), "dd-MM-yyyy")}</TableCell>
+                      <TableCell className="font-medium">{l.lead_name}</TableCell>
+                      <TableCell>{l.lead_postcode}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs">{productLabels[l.lead_product] || l.lead_product}</Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{l.lead_phone || l.lead_email || "—"}</TableCell>
+                      <TableCell className="text-right">€{(l.price_cents / 100).toFixed(2)}</TableCell>
+                      <TableCell>
+                        {creditedIds.has(l.distribution_id) ? (
+                          <Badge variant="destructive" className="text-xs">Gecrediteerd</Badge>
+                        ) : (
+                          <Badge variant="default" className="text-xs">Factureerbaar</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function downloadCSV(content: string, filename: string) {
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
