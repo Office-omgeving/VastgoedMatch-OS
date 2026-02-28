@@ -10,6 +10,7 @@ import {
   LogOut,
   Leaf,
   Activity,
+  CreditCard,
   Sun,
   Moon,
 } from "lucide-react";
@@ -34,6 +35,7 @@ const navItems = [
   { title: "Leads", icon: FileInput, path: "/leads" },
   { title: "Distributie", icon: Route, path: "/distributions" },
   { title: "Facturatie", icon: Receipt, path: "/invoices" },
+  { title: "Crediteringen", icon: CreditCard, path: "/credits" },
   { title: "Activiteit", icon: Activity, path: "/activity" },
   { title: "Instellingen", icon: Settings, path: "/settings" },
 ];

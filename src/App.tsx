@@ -18,6 +18,7 @@ import Invoices from "./pages/Invoices";
 import SettingsPage from "./pages/SettingsPage";
 import PartnerPortal from "./pages/PartnerPortal";
 import ActivityLog from "./pages/ActivityLog";
+import CreditRequests from "./pages/CreditRequests";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -72,6 +73,7 @@ const App = () => (
               <Route path="/distributions" element={<Distributions />} />
               <Route path="/invoices" element={<Invoices />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/credits" element={<CreditRequests />} />
               <Route path="/activity" element={<ActivityLog />} />
             </Route>
             <Route path="*" element={<NotFound />} />
