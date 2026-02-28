@@ -1,0 +1,568 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  public: {
+    Tables: {
+      contracts: {
+        Row: {
+          created_at: string
+          end_date: string | null
+          id: string
+          is_active: boolean
+          partner_id: string
+          start_date: string
+          terms: Json | null
+        }
+        Insert: {
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          partner_id: string
+          start_date: string
+          terms?: Json | null
+        }
+        Update: {
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          partner_id?: string
+          start_date?: string
+          terms?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contracts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      distributions: {
+        Row: {
+          created_at: string
+          delivered_at: string | null
+          delivery_status: Database["public"]["Enums"]["delivery_status"]
+          id: string
+          lead_id: string
+          partner_id: string
+          price_cents: number
+        }
+        Insert: {
+          created_at?: string
+          delivered_at?: string | null
+          delivery_status?: Database["public"]["Enums"]["delivery_status"]
+          id?: string
+          lead_id: string
+          partner_id: string
+          price_cents?: number
+        }
+        Update: {
+          created_at?: string
+          delivered_at?: string | null
+          delivery_status?: Database["public"]["Enums"]["delivery_status"]
+          id?: string
+          lead_id?: string
+          partner_id?: string
+          price_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "distributions_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "distributions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          created_at: string
+          id: string
+          partner_id: string
+          period_end: string
+          period_start: string
+          status: string
+          total_amount_cents: number
+          total_leads: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          partner_id: string
+          period_end: string
+          period_start: string
+          status?: string
+          total_amount_cents?: number
+          total_leads?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          partner_id?: string
+          period_end?: string
+          period_start?: string
+          status?: string
+          total_amount_cents?: number
+          total_leads?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          campaign_source: string | null
+          created_at: string
+          email: string | null
+          housing_data: Json | null
+          id: string
+          max_distributions: number
+          name: string
+          phone: string | null
+          postcode: string
+          product: Database["public"]["Enums"]["product_type"]
+          status: Database["public"]["Enums"]["lead_status"]
+          updated_at: string
+        }
+        Insert: {
+          campaign_source?: string | null
+          created_at?: string
+          email?: string | null
+          housing_data?: Json | null
+          id?: string
+          max_distributions?: number
+          name: string
+          phone?: string | null
+          postcode: string
+          product: Database["public"]["Enums"]["product_type"]
+          status?: Database["public"]["Enums"]["lead_status"]
+          updated_at?: string
+        }
+        Update: {
+          campaign_source?: string | null
+          created_at?: string
+          email?: string | null
+          housing_data?: Json | null
+          id?: string
+          max_distributions?: number
+          name?: string
+          phone?: string | null
+          postcode?: string
+          product?: Database["public"]["Enums"]["product_type"]
+          status?: Database["public"]["Enums"]["lead_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      partner_products: {
+        Row: {
+          created_at: string
+          custom_price_cents: number | null
+          id: string
+          partner_id: string
+          product: Database["public"]["Enums"]["product_type"]
+        }
+        Insert: {
+          created_at?: string
+          custom_price_cents?: number | null
+          id?: string
+          partner_id: string
+          product: Database["public"]["Enums"]["product_type"]
+        }
+        Update: {
+          created_at?: string
+          custom_price_cents?: number | null
+          id?: string
+          partner_id?: string
+          product?: Database["public"]["Enums"]["product_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_products_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_regions: {
+        Row: {
+          created_at: string
+          id: string
+          is_blacklisted: boolean
+          partner_id: string
+          postcode_prefix: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_blacklisted?: boolean
+          partner_id: string
+          postcode_prefix: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_blacklisted?: boolean
+          partner_id?: string
+          postcode_prefix?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_regions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partners: {
+        Row: {
+          contact_email: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          distribution_type: Database["public"]["Enums"]["distribution_type"]
+          id: string
+          lead_price_cents: number
+          max_leads_per_day: number | null
+          max_leads_per_month: number | null
+          name: string
+          notes: string | null
+          priority_score: number
+          status: Database["public"]["Enums"]["partner_status"]
+          updated_at: string
+          webhook_url: string | null
+        }
+        Insert: {
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          distribution_type?: Database["public"]["Enums"]["distribution_type"]
+          id?: string
+          lead_price_cents?: number
+          max_leads_per_day?: number | null
+          max_leads_per_month?: number | null
+          name: string
+          notes?: string | null
+          priority_score?: number
+          status?: Database["public"]["Enums"]["partner_status"]
+          updated_at?: string
+          webhook_url?: string | null
+        }
+        Update: {
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          distribution_type?: Database["public"]["Enums"]["distribution_type"]
+          id?: string
+          lead_price_cents?: number
+          max_leads_per_day?: number | null
+          max_leads_per_month?: number | null
+          name?: string
+          notes?: string | null
+          priority_score?: number
+          status?: Database["public"]["Enums"]["partner_status"]
+          updated_at?: string
+          webhook_url?: string | null
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      routing_rules: {
+        Row: {
+          cooldown_minutes: number
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          max_distributions_per_lead: number
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          cooldown_minutes?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          max_distributions_per_lead?: number
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          cooldown_minutes?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          max_distributions_per_lead?: number
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_admin: { Args: { _user_id: string }; Returns: boolean }
+    }
+    Enums: {
+      app_role: "super_admin" | "account_manager" | "finance" | "support"
+      delivery_status: "pending" | "sent" | "delivered" | "failed"
+      distribution_type: "exclusive" | "shared"
+      lead_status:
+        | "new"
+        | "distributed"
+        | "rejected"
+        | "duplicate"
+        | "blacklisted"
+      partner_status: "active" | "paused" | "blocked"
+      product_type:
+        | "zonnepanelen"
+        | "warmtepomp"
+        | "isolatie"
+        | "laadpaal"
+        | "batterij"
+        | "hybride_warmtepomp"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: ["super_admin", "account_manager", "finance", "support"],
+      delivery_status: ["pending", "sent", "delivered", "failed"],
+      distribution_type: ["exclusive", "shared"],
+      lead_status: [
+        "new",
+        "distributed",
+        "rejected",
+        "duplicate",
+        "blacklisted",
+      ],
+      partner_status: ["active", "paused", "blocked"],
+      product_type: [
+        "zonnepanelen",
+        "warmtepomp",
+        "isolatie",
+        "laadpaal",
+        "batterij",
+        "hybride_warmtepomp",
+      ],
+    },
+  },
+} as const
