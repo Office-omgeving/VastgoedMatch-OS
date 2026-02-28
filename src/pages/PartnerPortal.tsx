@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useTheme } from "next-themes";
 import { usePartnerRole } from "@/hooks/usePartnerRole";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
-import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf, FileText, Eye, Receipt } from "lucide-react";
+import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf, FileText, Eye, Receipt, Sun, Moon } from "lucide-react";
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
 
@@ -48,6 +49,7 @@ const deliveryStatusLabels: Record<string, string> = {
 
 export default function PartnerPortal() {
   const { signOut } = useAuth();
+  const { theme, setTheme } = useTheme();
   const { partnerId } = usePartnerRole();
 
   const { data: partner } = useQuery({
@@ -113,9 +115,19 @@ export default function PartnerPortal() {
             <p className="text-xs text-muted-foreground">Leads, Facturen & Crediteringen</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={signOut}>
-            <LogOut className="mr-2 h-3.5 w-3.5" /> Uitloggen
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <Button variant="outline" size="sm" onClick={signOut}>
+              <LogOut className="mr-2 h-3.5 w-3.5" /> Uitloggen
+            </Button>
+          </div>
         </div>
       </header>
 
