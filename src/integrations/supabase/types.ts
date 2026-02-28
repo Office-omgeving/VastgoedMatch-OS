@@ -492,12 +492,12 @@ export type Database = {
         | "blacklisted"
       partner_status: "active" | "paused" | "blocked"
       product_type:
-        | "zonnepanelen"
-        | "warmtepomp"
-        | "isolatie"
-        | "laadpaal"
-        | "batterij"
-        | "hybride_warmtepomp"
+        | "thuisbatterijen_zonnepanelen"
+        | "gevelwerken"
+        | "dakwerken"
+        | "ramen_en_deuren"
+        | "vochtbestrijding"
+        | "vastgoed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -644,12 +644,12 @@ export const Constants = {
       ],
       partner_status: ["active", "paused", "blocked"],
       product_type: [
-        "zonnepanelen",
-        "warmtepomp",
-        "isolatie",
-        "laadpaal",
-        "batterij",
-        "hybride_warmtepomp",
+        "thuisbatterijen_zonnepanelen",
+        "gevelwerken",
+        "dakwerken",
+        "ramen_en_deuren",
+        "vochtbestrijding",
+        "vastgoed",
       ],
     },
   },
