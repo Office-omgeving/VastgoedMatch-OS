@@ -91,7 +91,12 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { name, postcode, product, email, phone, campaign_source, housing_data, max_distributions } = body;
+    const { name, postcode, product, email, phone, campaign_source, housing_data, max_distributions,
+            consent_given, consent_source, consent_text, consent_ip: bodyConsentIp, legal_basis } = body;
+
+    // Extract IP for consent proof
+    const clientIp = bodyConsentIp || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("cf-connecting-ip") || null;
+
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return new Response(JSON.stringify({ error: "Field 'name' is required" }), {
@@ -132,6 +137,12 @@ Deno.serve(async (req) => {
         housing_data: { ...(housing_data || {}), validation_errors: validationErrors },
         max_distributions: max_distributions ?? 3,
         status: "rejected",
+        consent_given: !!consent_given,
+        consent_source: consent_source || null,
+        consent_text: consent_text || null,
+        consent_at: consent_given ? new Date().toISOString() : null,
+        consent_ip: clientIp,
+        legal_basis: legal_basis || "explicit_consent",
       }).select("id, name, status").single();
 
       if (error) {
@@ -208,6 +219,12 @@ Deno.serve(async (req) => {
       housing_data: housing_data || null,
       max_distributions: max_distributions ?? 3,
       status: "new",
+      consent_given: !!consent_given,
+      consent_source: consent_source || null,
+      consent_text: consent_text || null,
+      consent_at: consent_given ? new Date().toISOString() : null,
+      consent_ip: clientIp,
+      legal_basis: legal_basis || "explicit_consent",
     }).select("id, name, postcode, product, status, created_at").single();
 
     if (error) {

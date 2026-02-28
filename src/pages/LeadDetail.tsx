@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag, ThumbsUp, ThumbsDown } from "lucide-react";
+import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag, ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
@@ -138,6 +138,57 @@ export default function LeadDetail() {
             <div className="flex items-center gap-2 text-sm"><Tag className="h-4 w-4 text-muted-foreground" /> {productLabels[lead.product]}</div>
             {lead.campaign_source && <div className="text-sm text-muted-foreground">Bron: {lead.campaign_source}</div>}
             <div className="text-xs text-muted-foreground">Aangemaakt: {format(new Date(lead.created_at), "dd-MM-yyyy HH:mm")}</div>
+          </CardContent>
+        </Card>
+
+        {/* GDPR Consent Card */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              {(lead as any).consent_given ? (
+                <ShieldCheck className="h-4 w-4 text-primary" />
+              ) : (
+                <ShieldAlert className="h-4 w-4 text-destructive" />
+              )}
+              GDPR Toestemming
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Status</span>
+              <Badge variant={(lead as any).consent_given ? "default" : "destructive"}>
+                {(lead as any).consent_given ? "Toestemming gegeven" : "Geen toestemming"}
+              </Badge>
+            </div>
+            {(lead as any).consent_source && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Bron</span>
+                <span className="font-medium capitalize">{(lead as any).consent_source}</span>
+              </div>
+            )}
+            {(lead as any).legal_basis && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Juridische grondslag</span>
+                <span className="font-medium">{(lead as any).legal_basis === "explicit_consent" ? "Expliciete toestemming" : (lead as any).legal_basis === "legitimate_interest" ? "Gerechtvaardigd belang" : (lead as any).legal_basis}</span>
+              </div>
+            )}
+            {(lead as any).consent_at && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Datum</span>
+                <span className="font-medium">{format(new Date((lead as any).consent_at), "dd-MM-yyyy HH:mm")}</span>
+              </div>
+            )}
+            {(lead as any).consent_ip && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">IP-adres</span>
+                <span className="font-mono text-xs">{(lead as any).consent_ip}</span>
+              </div>
+            )}
+            {(lead as any).consent_text && (
+              <div className="mt-2 rounded-md bg-muted/50 p-2">
+                <p className="text-xs text-muted-foreground italic">"{(lead as any).consent_text}"</p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
