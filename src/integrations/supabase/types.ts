@@ -293,10 +293,16 @@ export type Database = {
       leads: {
         Row: {
           campaign_source: string | null
+          consent_at: string | null
+          consent_given: boolean
+          consent_ip: string | null
+          consent_source: string | null
+          consent_text: string | null
           created_at: string
           email: string | null
           housing_data: Json | null
           id: string
+          legal_basis: string | null
           max_distributions: number
           name: string
           phone: string | null
@@ -307,10 +313,16 @@ export type Database = {
         }
         Insert: {
           campaign_source?: string | null
+          consent_at?: string | null
+          consent_given?: boolean
+          consent_ip?: string | null
+          consent_source?: string | null
+          consent_text?: string | null
           created_at?: string
           email?: string | null
           housing_data?: Json | null
           id?: string
+          legal_basis?: string | null
           max_distributions?: number
           name: string
           phone?: string | null
@@ -321,10 +333,16 @@ export type Database = {
         }
         Update: {
           campaign_source?: string | null
+          consent_at?: string | null
+          consent_given?: boolean
+          consent_ip?: string | null
+          consent_source?: string | null
+          consent_text?: string | null
           created_at?: string
           email?: string | null
           housing_data?: Json | null
           id?: string
+          legal_basis?: string | null
           max_distributions?: number
           name?: string
           phone?: string | null
