@@ -1,0 +1,178 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "@/hooks/use-toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Plus } from "lucide-react";
+import { Constants } from "@/integrations/supabase/types";
+import type { Database } from "@/integrations/supabase/types";
+
+type ProductType = Database["public"]["Enums"]["product_type"];
+
+const productLabels: Record<ProductType, string> = {
+  zonnepanelen: "Zonnepanelen",
+  warmtepomp: "Warmtepomp",
+  isolatie: "Isolatie",
+  laadpaal: "Laadpaal",
+  batterij: "Batterij",
+  hybride_warmtepomp: "Hybride Warmtepomp",
+};
+
+const formSchema = z.object({
+  name: z.string().trim().min(1, "Naam is verplicht").max(200),
+  email: z.string().trim().email("Ongeldig emailadres").max(255).optional().or(z.literal("")),
+  phone: z.string().trim().max(50).optional().or(z.literal("")),
+  postcode: z.string().trim().min(4, "Postcode is verplicht (min 4 tekens)").max(10),
+  product: z.enum(Constants.public.Enums.product_type as unknown as [string, ...string[]]),
+  campaign_source: z.string().trim().max(200).optional().or(z.literal("")),
+  max_distributions: z.coerce.number().min(1).max(10),
+});
+
+type FormValues = z.infer<typeof formSchema>;
+
+export function AddLeadDialog() {
+  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      name: "",
+      email: "",
+      phone: "",
+      postcode: "",
+      product: "zonnepanelen",
+      campaign_source: "",
+      max_distributions: 3,
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (values: FormValues) => {
+      // Duplicate check
+      if (values.email || values.phone) {
+        let query = supabase.from("leads").select("id");
+        if (values.email) query = query.eq("email", values.email);
+        if (values.phone) query = query.eq("phone", values.phone);
+        query = query.eq("postcode", values.postcode);
+        const { data: existing } = await query;
+        if (existing && existing.length > 0) {
+          throw new Error("Er bestaat al een lead met dit email/telefoon en postcode");
+        }
+      }
+
+      const { error } = await supabase.from("leads").insert({
+        name: values.name,
+        email: values.email || null,
+        phone: values.phone || null,
+        postcode: values.postcode,
+        product: values.product as ProductType,
+        campaign_source: values.campaign_source || null,
+        max_distributions: values.max_distributions,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      toast({ title: "Lead toegevoegd" });
+      form.reset();
+      setOpen(false);
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus className="mr-2 h-4 w-4" />
+          Lead Toevoegen
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Nieuwe Lead</DialogTitle>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
+            <FormField control={form.control} name="name" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Naam *</FormLabel>
+                <FormControl><Input placeholder="Jan Jansen" {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField control={form.control} name="email" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl><Input type="email" placeholder="jan@example.nl" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <FormField control={form.control} name="phone" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Telefoon</FormLabel>
+                  <FormControl><Input placeholder="06-12345678" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <FormField control={form.control} name="postcode" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Postcode *</FormLabel>
+                  <FormControl><Input placeholder="1012AB" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <FormField control={form.control} name="product" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Product *</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                    <SelectContent>
+                      {Constants.public.Enums.product_type.map((p) => (
+                        <SelectItem key={p} value={p}>{productLabels[p as ProductType]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <FormField control={form.control} name="campaign_source" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Campagnebron</FormLabel>
+                  <FormControl><Input placeholder="Google Ads, Facebook..." {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <FormField control={form.control} name="max_distributions" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Max distributies</FormLabel>
+                  <FormControl><Input type="number" min={1} max={10} {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annuleren</Button>
+              <Button type="submit" disabled={mutation.isPending}>
+                {mutation.isPending ? "Opslaan..." : "Opslaan"}
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
