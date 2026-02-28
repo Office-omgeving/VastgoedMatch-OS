@@ -415,6 +415,7 @@ export type Database = {
           is_active: boolean
           max_distributions_per_lead: number
           name: string
+          product: Database["public"]["Enums"]["product_type"] | null
           updated_at: string
         }
         Insert: {
@@ -425,6 +426,7 @@ export type Database = {
           is_active?: boolean
           max_distributions_per_lead?: number
           name: string
+          product?: Database["public"]["Enums"]["product_type"] | null
           updated_at?: string
         }
         Update: {
@@ -435,6 +437,7 @@ export type Database = {
           is_active?: boolean
           max_distributions_per_lead?: number
           name?: string
+          product?: Database["public"]["Enums"]["product_type"] | null
           updated_at?: string
         }
         Relationships: []
