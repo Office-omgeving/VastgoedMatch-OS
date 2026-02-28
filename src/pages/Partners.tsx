@@ -16,6 +16,15 @@ const statusMap = {
   blocked: { label: "Geblokkeerd", variant: "destructive" as const },
 };
 
+const productLabels: Record<string, string> = {
+  zonnepanelen: "Zon",
+  warmtepomp: "WP",
+  isolatie: "Iso",
+  laadpaal: "LP",
+  batterij: "Bat",
+  hybride_warmtepomp: "HWP",
+};
+
 export default function Partners() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -26,7 +35,7 @@ export default function Partners() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("partners")
-        .select("*")
+        .select("*, partner_products (product, lead_price_cents)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -51,21 +60,13 @@ export default function Partners() {
         <AddPartnerDialog />
       </div>
 
-      {/* Filters */}
       <div className="flex items-center gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Zoek op naam, email of contact..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+          <Input placeholder="Zoek op naam, email of contact..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
+          <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Alle statussen</SelectItem>
             <SelectItem value="active">Actief</SelectItem>
@@ -93,28 +94,27 @@ export default function Partners() {
                 <TableRow>
                   <TableHead>Naam</TableHead>
                   <TableHead>Contact</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Leadprijs</TableHead>
-                  <TableHead className="text-right">Prioriteit</TableHead>
+                  <TableHead>Sectoren</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((p) => {
                   const status = statusMap[p.status];
+                  const products = (p.partner_products as any[]) || [];
                   return (
-                    <TableRow
-                      key={p.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate(`/partners/${p.id}`)}
-                    >
+                    <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/partners/${p.id}`)}>
                       <TableCell className="font-medium">{p.name}</TableCell>
                       <TableCell className="text-muted-foreground">{p.contact_email || "—"}</TableCell>
                       <TableCell>
-                        <Badge variant="outline">{p.distribution_type === "exclusive" ? "Exclusief" : "Gedeeld"}</Badge>
+                        <div className="flex flex-wrap gap-1">
+                          {products.length > 0 ? products.map((pp: any, i: number) => (
+                            <Badge key={i} variant="outline" className="text-xs">
+                              {productLabels[pp.product] || pp.product}
+                            </Badge>
+                          )) : <span className="text-xs text-muted-foreground">Geen</span>}
+                        </div>
                       </TableCell>
-                      <TableCell className="text-right">€{(p.lead_price_cents / 100).toFixed(2)}</TableCell>
-                      <TableCell className="text-right">{p.priority_score}</TableCell>
                       <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                     </TableRow>
                   );

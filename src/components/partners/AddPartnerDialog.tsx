@@ -18,12 +18,6 @@ export function AddPartnerDialog() {
         contact_name: values.contact_name || null,
         contact_email: values.contact_email || null,
         contact_phone: values.contact_phone || null,
-        distribution_type: values.distribution_type,
-        lead_price_cents: values.lead_price_cents,
-        max_leads_per_day: values.max_leads_per_day ? Number(values.max_leads_per_day) : null,
-        max_leads_per_month: values.max_leads_per_month ? Number(values.max_leads_per_month) : null,
-        priority_score: values.priority_score,
-        webhook_url: values.webhook_url || null,
         notes: values.notes || null,
       });
       if (error) throw error;
@@ -43,12 +37,6 @@ export function AddPartnerDialog() {
     contact_name: "",
     contact_email: "",
     contact_phone: "",
-    distribution_type: "shared",
-    lead_price_cents: 0,
-    max_leads_per_day: "",
-    max_leads_per_month: "",
-    priority_score: 50,
-    webhook_url: "",
     notes: "",
   };
 
@@ -60,7 +48,7 @@ export function AddPartnerDialog() {
           Partner Toevoegen
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Nieuwe Partner</DialogTitle>
         </DialogHeader>

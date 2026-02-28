@@ -187,23 +187,41 @@ export type Database = {
         Row: {
           created_at: string
           custom_price_cents: number | null
+          distribution_type: Database["public"]["Enums"]["distribution_type"]
           id: string
+          lead_price_cents: number
+          max_leads_per_day: number | null
+          max_leads_per_month: number | null
           partner_id: string
+          priority_score: number
           product: Database["public"]["Enums"]["product_type"]
+          webhook_url: string | null
         }
         Insert: {
           created_at?: string
           custom_price_cents?: number | null
+          distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
+          lead_price_cents?: number
+          max_leads_per_day?: number | null
+          max_leads_per_month?: number | null
           partner_id: string
+          priority_score?: number
           product: Database["public"]["Enums"]["product_type"]
+          webhook_url?: string | null
         }
         Update: {
           created_at?: string
           custom_price_cents?: number | null
+          distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
+          lead_price_cents?: number
+          max_leads_per_day?: number | null
+          max_leads_per_month?: number | null
           partner_id?: string
+          priority_score?: number
           product?: Database["public"]["Enums"]["product_type"]
+          webhook_url?: string | null
         }
         Relationships: [
           {
