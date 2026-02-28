@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2, Settings2 } from "lucide-react";
+import { Plus, Trash2, Settings2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 
 export default function SettingsPage() {
   return (
@@ -19,8 +20,112 @@ export default function SettingsPage() {
         <h1 className="text-2xl font-bold tracking-tight">Instellingen</h1>
         <p className="text-muted-foreground">Beheer routing rules en platform instellingen</p>
       </div>
+      <CreditSettingsCard />
       <RoutingRulesTab />
     </div>
+  );
+}
+
+function CreditSettingsCard() {
+  const queryClient = useQueryClient();
+
+  const { data: settings, isLoading } = useQuery({
+    queryKey: ["credit-settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("credit_settings")
+        .select("*")
+        .limit(1)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (updates: Record<string, any>) => {
+      if (!settings) return;
+      const { error } = await supabase
+        .from("credit_settings")
+        .update(updates)
+        .eq("id", settings.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["credit-settings"] });
+      toast({ title: "Credit instellingen opgeslagen" });
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex h-24 items-center justify-center">
+          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!settings) return null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ShieldCheck className="h-4 w-4" /> Automatische Crediteringen
+        </CardTitle>
+        <CardDescription>
+          Regels om crediteringen automatisch goed te keuren of af te wijzen
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Cross-partner validation */}
+        <div className="flex items-start justify-between gap-8 rounded-lg border p-4">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Cross-partner validatie</p>
+            <p className="text-xs text-muted-foreground">
+              Als voldoende andere partners dezelfde lead accepteren (niet crediteren), wordt een creditering automatisch afgewezen.
+            </p>
+            {settings.cross_partner_enabled && (
+              <div className="pt-3 space-y-2">
+                <Label className="text-xs">Min. acceptatie-ratio van andere partners: <strong>{Math.round(Number(settings.cross_partner_min_accept_ratio) * 100)}%</strong></Label>
+                <Slider
+                  value={[Number(settings.cross_partner_min_accept_ratio) * 100]}
+                  onValueCommit={([v]) => updateMutation.mutate({ cross_partner_min_accept_ratio: v / 100 })}
+                  min={25}
+                  max={100}
+                  step={5}
+                  className="max-w-xs"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Voorbeeld: bij 50% en 3 partners → als 1 van de 2 andere partners niet crediteert, wordt de aanvraag afgewezen.
+                </p>
+              </div>
+            )}
+          </div>
+          <Switch
+            checked={settings.cross_partner_enabled}
+            onCheckedChange={(v) => updateMutation.mutate({ cross_partner_enabled: v })}
+          />
+        </div>
+
+        {/* Max credit % enforcement */}
+        <div className="flex items-start justify-between gap-8 rounded-lg border p-4">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Max credit % handhaving</p>
+            <p className="text-xs text-muted-foreground">
+              Als een partner boven zijn ingestelde max credit percentage zit (per sector), wordt de creditering automatisch afgewezen. Het percentage wordt berekend over de afgelopen 30 dagen.
+            </p>
+          </div>
+          <Switch
+            checked={settings.max_credit_enforcement}
+            onCheckedChange={(v) => updateMutation.mutate({ max_credit_enforcement: v })}
+          />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

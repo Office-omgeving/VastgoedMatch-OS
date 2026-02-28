@@ -103,6 +103,33 @@ export type Database = {
           },
         ]
       }
+      credit_settings: {
+        Row: {
+          cross_partner_enabled: boolean
+          cross_partner_min_accept_ratio: number
+          id: string
+          max_credit_enforcement: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          cross_partner_enabled?: boolean
+          cross_partner_min_accept_ratio?: number
+          id?: string
+          max_credit_enforcement?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          cross_partner_enabled?: boolean
+          cross_partner_min_accept_ratio?: number
+          id?: string
+          max_credit_enforcement?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       delivery_logs: {
         Row: {
           channel: string
@@ -515,6 +542,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      evaluate_credit_request: {
+        Args: { _credit_request_id: string }
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
