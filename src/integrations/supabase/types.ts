@@ -241,6 +241,7 @@ export type Database = {
           distribution_type: Database["public"]["Enums"]["distribution_type"]
           id: string
           lead_price_cents: number
+          max_credit_percentage: number
           max_leads_per_day: number | null
           max_leads_per_month: number | null
           partner_id: string
@@ -254,6 +255,7 @@ export type Database = {
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
+          max_credit_percentage?: number
           max_leads_per_day?: number | null
           max_leads_per_month?: number | null
           partner_id: string
@@ -267,6 +269,7 @@ export type Database = {
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
+          max_credit_percentage?: number
           max_leads_per_day?: number | null
           max_leads_per_month?: number | null
           partner_id?: string
