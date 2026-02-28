@@ -1,13 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3 } from "lucide-react";
+import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers } from "lucide-react";
 import { startOfDay, startOfMonth, endOfMonth } from "date-fns";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
-const COLORS = ["hsl(152, 58%, 38%)", "hsl(152, 58%, 50%)", "hsl(152, 40%, 60%)", "hsl(38, 92%, 50%)", "hsl(0, 72%, 51%)", "hsl(220, 25%, 50%)"];
+const productLabels: Record<string, string> = {
+  zonnepanelen: "Zonnepanelen",
+  warmtepomp: "Warmtepomp",
+  isolatie: "Isolatie",
+  laadpaal: "Laadpaal",
+  batterij: "Batterij",
+  hybride_warmtepomp: "Hybride Warmtepomp",
+};
 
 export default function Dashboard() {
   const today = startOfDay(new Date());
@@ -33,6 +40,83 @@ export default function Dashboard() {
     },
   });
 
+  const { data: productStats } = useQuery({
+    queryKey: ["dashboard-product-stats"],
+    queryFn: async () => {
+      const [leadsRes, distRes, creditsRes] = await Promise.all([
+        supabase
+          .from("leads")
+          .select("product")
+          .gte("created_at", monthStart.toISOString())
+          .lte("created_at", monthEnd.toISOString()),
+        supabase
+          .from("distributions")
+          .select("id, price_cents, leads:lead_id (product)")
+          .gte("created_at", monthStart.toISOString())
+          .lte("created_at", monthEnd.toISOString())
+          .eq("delivery_status", "delivered"),
+        supabase
+          .from("credit_requests")
+          .select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (product))")
+          .eq("status", "approved"),
+      ]);
+
+      const leadsPerProduct = new Map<string, number>();
+      leadsRes.data?.forEach((l) => {
+        leadsPerProduct.set(l.product, (leadsPerProduct.get(l.product) ?? 0) + 1);
+      });
+
+      const distPerProduct = new Map<string, { count: number; revenue: number }>();
+      distRes.data?.forEach((d) => {
+        const product = (d.leads as any)?.product ?? "onbekend";
+        const ex = distPerProduct.get(product) ?? { count: 0, revenue: 0 };
+        ex.count += 1;
+        ex.revenue += d.price_cents;
+        distPerProduct.set(product, ex);
+      });
+
+      const creditPerProduct = new Map<string, { count: number; amount: number }>();
+      creditsRes.data?.forEach((c) => {
+        const dist = c.distributions as any;
+        const product = dist?.leads?.product ?? "onbekend";
+        const priceCents = dist?.price_cents ?? 0;
+        const ex = creditPerProduct.get(product) ?? { count: 0, amount: 0 };
+        ex.count += 1;
+        ex.amount += priceCents;
+        creditPerProduct.set(product, ex);
+      });
+
+      const allProducts = new Set([
+        ...leadsPerProduct.keys(),
+        ...distPerProduct.keys(),
+        ...creditPerProduct.keys(),
+      ]);
+
+      return Array.from(allProducts)
+        .filter((p) => p !== "onbekend")
+        .map((product) => {
+          const leads = leadsPerProduct.get(product) ?? 0;
+          const dist = distPerProduct.get(product) ?? { count: 0, revenue: 0 };
+          const credit = creditPerProduct.get(product) ?? { count: 0, amount: 0 };
+          const netRevenue = dist.revenue - credit.amount;
+          const creditRate = dist.count > 0 ? (credit.count / dist.count) * 100 : 0;
+          return {
+            product,
+            label: productLabels[product] ?? product,
+            leadsIn: leads,
+            sold: dist.count,
+            credited: credit.count,
+            grossRevenue: dist.revenue,
+            creditAmount: credit.amount,
+            netRevenue,
+            creditRate,
+            avgPerLead: dist.count > 0 ? netRevenue / dist.count : 0,
+          };
+        })
+        .sort((a, b) => b.netRevenue - a.netRevenue);
+    },
+  });
+
   const { data: revenueByPartner } = useQuery({
     queryKey: ["dashboard-revenue-partner"],
     queryFn: async () => {
@@ -51,25 +135,6 @@ export default function Dashboard() {
         grouped.set(d.partner_id, ex);
       });
       return Array.from(grouped.values()).sort((a, b) => b.revenue - a.revenue);
-    },
-  });
-
-  const { data: revenueByProduct } = useQuery({
-    queryKey: ["dashboard-revenue-product"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("distributions")
-        .select("price_cents, leads:lead_id (product)")
-        .gte("created_at", monthStart.toISOString())
-        .eq("delivery_status", "delivered");
-      if (error) throw error;
-      const grouped = new Map<string, number>();
-      data?.forEach((d) => {
-        const lead = d.leads as any;
-        const product = lead?.product || "onbekend";
-        grouped.set(product, (grouped.get(product) || 0) + d.price_cents);
-      });
-      return Array.from(grouped.entries()).map(([name, value]) => ({ name, value: value / 100 }));
     },
   });
 
@@ -98,6 +163,12 @@ export default function Dashboard() {
     omzet: p.revenue / 100,
   })) ?? [];
 
+  const productChartData = productStats?.map((p) => ({
+    name: p.label,
+    netto: p.netRevenue / 100,
+    credit: p.creditAmount / 100,
+  })) ?? [];
+
   return (
     <div className="space-y-6">
       <div>
@@ -120,6 +191,77 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      {/* Performance per Dienst */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Layers className="h-4 w-4" /> Performance per Dienst
+          </CardTitle>
+          <CardDescription>Leads, verkopen, crediteringen en marge per product — deze maand</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!productStats?.length ? (
+            <p className="flex min-h-[120px] items-center justify-center text-sm text-muted-foreground">Nog geen data beschikbaar</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Dienst</TableHead>
+                  <TableHead className="text-right">Leads in</TableHead>
+                  <TableHead className="text-right">Verkocht</TableHead>
+                  <TableHead className="text-right">Gecrediteerd</TableHead>
+                  <TableHead className="text-right">Credit %</TableHead>
+                  <TableHead className="text-right">Bruto</TableHead>
+                  <TableHead className="text-right">Crediteringen</TableHead>
+                  <TableHead className="text-right">Netto Marge</TableHead>
+                  <TableHead className="text-right">Gem./lead</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {productStats.map((p) => (
+                  <TableRow key={p.product}>
+                    <TableCell><Badge variant="outline">{p.label}</Badge></TableCell>
+                    <TableCell className="text-right">{p.leadsIn}</TableCell>
+                    <TableCell className="text-right font-medium">{p.sold}</TableCell>
+                    <TableCell className="text-right">
+                      {p.credited > 0 ? <span className="text-destructive">{p.credited}</span> : <span className="text-muted-foreground">0</span>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Badge variant={p.creditRate > 20 ? "destructive" : p.creditRate > 10 ? "secondary" : "outline"} className="text-xs">
+                        {p.creditRate.toFixed(1)}%
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">€{(p.grossRevenue / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-right">
+                      {p.creditAmount > 0 ? <span className="text-destructive">-€{(p.creditAmount / 100).toFixed(2)}</span> : <span className="text-muted-foreground">€0,00</span>}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-primary">€{(p.netRevenue / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">€{(p.avgPerLead / 100).toFixed(2)}</TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="bg-muted/30 font-medium">
+                  <TableCell>Totaal</TableCell>
+                  <TableCell className="text-right">{productStats.reduce((s, p) => s + p.leadsIn, 0)}</TableCell>
+                  <TableCell className="text-right">{productStats.reduce((s, p) => s + p.sold, 0)}</TableCell>
+                  <TableCell className="text-right text-destructive">{productStats.reduce((s, p) => s + p.credited, 0)}</TableCell>
+                  <TableCell className="text-right">
+                    {(() => {
+                      const totalSold = productStats.reduce((s, p) => s + p.sold, 0);
+                      const totalCredited = productStats.reduce((s, p) => s + p.credited, 0);
+                      return totalSold > 0 ? ((totalCredited / totalSold) * 100).toFixed(1) + "%" : "—";
+                    })()}
+                  </TableCell>
+                  <TableCell className="text-right">€{(productStats.reduce((s, p) => s + p.grossRevenue, 0) / 100).toFixed(2)}</TableCell>
+                  <TableCell className="text-right text-destructive">-€{(productStats.reduce((s, p) => s + p.creditAmount, 0) / 100).toFixed(2)}</TableCell>
+                  <TableCell className="text-right font-bold text-primary">€{(productStats.reduce((s, p) => s + p.netRevenue, 0) / 100).toFixed(2)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Charts */}
       <div className="grid gap-4 md:grid-cols-2">
@@ -149,20 +291,20 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="h-4 w-4" /> Omzet per Product
+              <TrendingUp className="h-4 w-4" /> Netto vs Crediteringen per Dienst
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {revenueByProduct && revenueByProduct.length > 0 ? (
+            {productChartData.length > 0 ? (
               <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie data={revenueByProduct} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={({ name, value }) => `${name}: €${value.toFixed(0)}`}>
-                    {revenueByProduct.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => [`€${v.toFixed(2)}`, "Omzet"]} />
-                </PieChart>
+                <BarChart data={productChartData}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} className="fill-muted-foreground" />
+                  <YAxis tick={{ fontSize: 11 }} className="fill-muted-foreground" />
+                  <Tooltip formatter={(v: number, name: string) => [`€${v.toFixed(2)}`, name === "netto" ? "Netto" : "Crediteringen"]} />
+                  <Bar dataKey="netto" fill="hsl(152, 58%, 38%)" radius={[4, 4, 0, 0]} name="netto" />
+                  <Bar dataKey="credit" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} name="credit" />
+                </BarChart>
               </ResponsiveContainer>
             ) : (
               <p className="flex h-[250px] items-center justify-center text-sm text-muted-foreground">Nog geen data beschikbaar</p>
@@ -171,37 +313,6 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Partner performance */}
-      {revenueByPartner && revenueByPartner.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Partner Performance</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Partner</TableHead>
-                  <TableHead className="text-right">Leads</TableHead>
-                  <TableHead className="text-right">Omzet</TableHead>
-                  <TableHead className="text-right">Gem/lead</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {revenueByPartner.map((p, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
-                    <TableCell className="text-right">{p.leads}</TableCell>
-                    <TableCell className="text-right">€{(p.revenue / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-muted-foreground">€{(p.revenue / p.leads / 100).toFixed(2)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Recent leads */}
       <Card>
         <CardHeader>
@@ -209,14 +320,14 @@ export default function Dashboard() {
         </CardHeader>
         <CardContent>
           {!recentLeads?.length ? (
-            <p className="text-sm text-muted-foreground">Nog geen leads. Voeg partners toe en begin met het ontvangen van leads.</p>
+            <p className="text-sm text-muted-foreground">Nog geen leads.</p>
           ) : (
             <div className="space-y-2">
               {recentLeads.map((l) => (
                 <div key={l.id} className="flex items-center justify-between rounded-md border p-3">
                   <div>
                     <p className="text-sm font-medium">{l.name}</p>
-                    <p className="text-xs text-muted-foreground">{l.postcode} · {l.product}</p>
+                    <p className="text-xs text-muted-foreground">{l.postcode} · {productLabels[l.product] ?? l.product}</p>
                   </div>
                   <Badge variant={l.status === "new" ? "default" : l.status === "distributed" ? "secondary" : "outline"}>
                     {l.status}
