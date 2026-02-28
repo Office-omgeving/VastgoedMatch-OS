@@ -100,7 +100,7 @@ function CreditSettingsCard() {
                   className="max-w-xs"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Voorbeeld: bij 50% en 3 partners → als 1 van de 2 andere partners niet crediteert, wordt de aanvraag afgewezen.
+                  Voorbeeld: bij 50% en 3 partners → als 2 van de 3 partners de lead niet crediteren, mag de derde dat ook niet.
                 </p>
               </div>
             )}
