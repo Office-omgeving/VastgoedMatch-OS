@@ -12,12 +12,12 @@ import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { nl } from "date-fns/locale";
 
 const productLabels: Record<string, string> = {
-  zonnepanelen: "Zonnepanelen",
-  warmtepomp: "Warmtepomp",
-  isolatie: "Isolatie",
-  laadpaal: "Laadpaal",
-  batterij: "Batterij",
-  hybride_warmtepomp: "Hybride Warmtepomp",
+  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
+  gevelwerken: "Gevelwerken",
+  dakwerken: "Dakwerken",
+  ramen_en_deuren: "Ramen en Deuren",
+  vochtbestrijding: "Vochtbestrijding",
+  vastgoed: "Vastgoed",
 };
 
 const creditReasonLabels: Record<string, string> = {

@@ -17,12 +17,12 @@ import type { Database } from "@/integrations/supabase/types";
 type ProductType = Database["public"]["Enums"]["product_type"];
 
 const productLabels: Record<ProductType, string> = {
-  zonnepanelen: "Zonnepanelen",
-  warmtepomp: "Warmtepomp",
-  isolatie: "Isolatie",
-  laadpaal: "Laadpaal",
-  batterij: "Batterij",
-  hybride_warmtepomp: "Hybride Warmtepomp",
+  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
+  gevelwerken: "Gevelwerken",
+  dakwerken: "Dakwerken",
+  ramen_en_deuren: "Ramen en Deuren",
+  vochtbestrijding: "Vochtbestrijding",
+  vastgoed: "Vastgoed",
 };
 
 const formSchema = z.object({
@@ -48,7 +48,7 @@ export function AddLeadDialog() {
       email: "",
       phone: "",
       postcode: "",
-      product: "zonnepanelen",
+      product: "thuisbatterijen_zonnepanelen",
       campaign_source: "",
       max_distributions: 3,
     },

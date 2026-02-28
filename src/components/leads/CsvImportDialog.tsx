@@ -47,13 +47,13 @@ export function CsvImportDialog() {
     mutationFn: async () => {
       const validProducts = new Set(Constants.public.Enums.product_type);
       const leads = preview.map((row) => {
-        const product = (row.product || "zonnepanelen").toLowerCase();
+        const product = (row.product || "thuisbatterijen_zonnepanelen").toLowerCase();
         return {
           name: row.name || row.naam || "Onbekend",
           email: row.email || null,
           phone: row.phone || row.telefoon || null,
           postcode: row.postcode || row.zipcode || "0000",
-          product: (validProducts.has(product as ProductType) ? product : "zonnepanelen") as ProductType,
+          product: (validProducts.has(product as ProductType) ? product : "thuisbatterijen_zonnepanelen") as ProductType,
           campaign_source: row.campaign_source || row.bron || null,
           max_distributions: parseInt(row.max_distributions || "3") || 3,
         };

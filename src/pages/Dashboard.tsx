@@ -8,12 +8,12 @@ import { startOfDay, startOfMonth, endOfMonth } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 const productLabels: Record<string, string> = {
-  zonnepanelen: "Zonnepanelen",
-  warmtepomp: "Warmtepomp",
-  isolatie: "Isolatie",
-  laadpaal: "Laadpaal",
-  batterij: "Batterij",
-  hybride_warmtepomp: "Hybride Warmtepomp",
+  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
+  gevelwerken: "Gevelwerken",
+  dakwerken: "Dakwerken",
+  ramen_en_deuren: "Ramen en Deuren",
+  vochtbestrijding: "Vochtbestrijding",
+  vastgoed: "Vastgoed",
 };
 
 export default function Dashboard() {

@@ -7,12 +7,12 @@ const corsHeaders = {
 };
 
 const VALID_PRODUCTS = [
-  "zonnepanelen",
-  "warmtepomp",
-  "isolatie",
-  "laadpaal",
-  "batterij",
-  "hybride_warmtepomp",
+  "thuisbatterijen_zonnepanelen",
+  "gevelwerken",
+  "dakwerken",
+  "ramen_en_deuren",
+  "vochtbestrijding",
+  "vastgoed",
 ];
 
 Deno.serve(async (req) => {

@@ -17,12 +17,12 @@ const statusMap = {
 };
 
 const productLabels: Record<string, string> = {
-  zonnepanelen: "Zon",
-  warmtepomp: "WP",
-  isolatie: "Iso",
-  laadpaal: "LP",
-  batterij: "Bat",
-  hybride_warmtepomp: "HWP",
+  thuisbatterijen_zonnepanelen: "TB&Z",
+  gevelwerken: "Gevel",
+  dakwerken: "Dak",
+  ramen_en_deuren: "R&D",
+  vochtbestrijding: "Vocht",
+  vastgoed: "Vast",
 };
 
 export default function Partners() {
