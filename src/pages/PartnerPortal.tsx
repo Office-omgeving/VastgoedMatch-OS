@@ -423,11 +423,13 @@ function CreditStatusBadge({ status, reason }: { status: string; reason: string 
   const config = statusConfig[status] ?? statusConfig.pending;
   const Icon = config.icon;
   return (
-    <Badge variant={config.variant} className="gap-1">
-      <Icon className="h-3 w-3" />
-      {config.label}
-      <span className="font-normal">· {reasonLabels[reason] ?? reason}</span>
-    </Badge>
+    <div className="flex flex-col gap-1">
+      <Badge variant={config.variant} className="gap-1 w-fit whitespace-nowrap">
+        <Icon className="h-3 w-3 shrink-0" />
+        {config.label}
+      </Badge>
+      <span className="text-xs text-muted-foreground truncate max-w-[160px]">{reasonLabels[reason] ?? reason}</span>
+    </div>
   );
 }
 
