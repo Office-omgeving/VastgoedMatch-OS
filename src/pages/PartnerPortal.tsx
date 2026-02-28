@@ -1,0 +1,294 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { usePartnerRole } from "@/hooks/usePartnerRole";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/hooks/use-toast";
+import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf } from "lucide-react";
+import { format } from "date-fns";
+import { nl } from "date-fns/locale";
+
+const reasonLabels: Record<string, string> = {
+  geen_koopintentie: "Geen koopintentie",
+  project_meer_dan_1_jaar: "Project voor +1 jaar",
+  niet_aan_lijn_gekregen: "Niet aan de lijn gekregen",
+  dubbele_lead: "Dubbele lead",
+};
+
+const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive"; icon: any }> = {
+  pending: { label: "In behandeling", variant: "secondary", icon: Clock },
+  approved: { label: "Goedgekeurd", variant: "default", icon: CheckCircle },
+  rejected: { label: "Afgewezen", variant: "destructive", icon: XCircle },
+};
+
+const deliveryStatusLabels: Record<string, string> = {
+  pending: "In wachtrij",
+  sent: "Verzonden",
+  delivered: "Afgeleverd",
+  failed: "Mislukt",
+};
+
+export default function PartnerPortal() {
+  const { signOut } = useAuth();
+  const { partnerId } = usePartnerRole();
+
+  const { data: partner } = useQuery({
+    queryKey: ["portal-partner", partnerId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("partners")
+        .select("name")
+        .eq("id", partnerId!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!partnerId,
+  });
+
+  const { data: distributions, isLoading } = useQuery({
+    queryKey: ["portal-distributions", partnerId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("distributions")
+        .select("*, leads(name, email, phone, postcode, product, created_at)")
+        .eq("partner_id", partnerId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!partnerId,
+  });
+
+  const { data: creditRequests } = useQuery({
+    queryKey: ["portal-credits", partnerId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("credit_requests")
+        .select("*")
+        .eq("partner_id", partnerId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!partnerId,
+  });
+
+  const creditedDistributions = new Set(creditRequests?.map((cr) => cr.distribution_id));
+
+  // Stats
+  const totalLeads = distributions?.length ?? 0;
+  const pendingCredits = creditRequests?.filter((c) => c.status === "pending").length ?? 0;
+  const approvedCredits = creditRequests?.filter((c) => c.status === "approved").length ?? 0;
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="border-b bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+              <Leaf className="h-5 w-5 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold text-foreground">{partner?.name ?? "Partner Portaal"}</h1>
+              <p className="text-xs text-muted-foreground">Leadsoverzicht & Crediteringen</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={signOut}>
+            <LogOut className="mr-2 h-3.5 w-3.5" /> Uitloggen
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+        {/* KPI cards */}
+        <div className="grid grid-cols-3 gap-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Totaal leads</CardDescription>
+              <CardTitle className="text-2xl">{totalLeads}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Crediteringen in behandeling</CardDescription>
+              <CardTitle className="text-2xl text-warning">{pendingCredits}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Goedgekeurde crediteringen</CardDescription>
+              <CardTitle className="text-2xl text-primary">{approvedCredits}</CardTitle>
+            </CardHeader>
+          </Card>
+        </div>
+
+        {/* Leads table */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Mijn Leads</CardTitle>
+            <CardDescription>Alle leads die aan jou zijn toegewezen</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="flex min-h-[200px] items-center justify-center">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            ) : !distributions?.length ? (
+              <div className="flex min-h-[200px] items-center justify-center">
+                <p className="text-sm text-muted-foreground">Nog geen leads ontvangen.</p>
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Datum</TableHead>
+                    <TableHead>Naam</TableHead>
+                    <TableHead>Postcode</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Creditering</TableHead>
+                    <TableHead className="w-28" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {distributions.map((d) => {
+                    const lead = d.leads as any;
+                    const creditReq = creditRequests?.find((cr) => cr.distribution_id === d.id);
+                    return (
+                      <TableRow key={d.id}>
+                        <TableCell className="text-sm">
+                          {format(new Date(d.created_at), "dd MMM yyyy", { locale: nl })}
+                        </TableCell>
+                        <TableCell className="font-medium">{lead?.name ?? "—"}</TableCell>
+                        <TableCell>{lead?.postcode ?? "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="capitalize">
+                            {lead?.product?.replace("_", " ") ?? "—"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {lead?.phone || lead?.email || "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={d.delivery_status === "delivered" ? "default" : "secondary"}>
+                            {deliveryStatusLabels[d.delivery_status] ?? d.delivery_status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {creditReq ? (
+                            <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {!creditedDistributions.has(d.id) && partnerId && (
+                            <CreditRequestDialog distributionId={d.id} partnerId={partnerId} />
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}
+
+function CreditStatusBadge({ status, reason }: { status: string; reason: string }) {
+  const config = statusConfig[status] ?? statusConfig.pending;
+  const Icon = config.icon;
+  return (
+    <Badge variant={config.variant} className="gap-1">
+      <Icon className="h-3 w-3" />
+      {config.label}
+      <span className="font-normal">· {reasonLabels[reason] ?? reason}</span>
+    </Badge>
+  );
+}
+
+function CreditRequestDialog({ distributionId, partnerId }: { distributionId: string; partnerId: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!reason) throw new Error("Selecteer een reden");
+      const { error } = await supabase.from("credit_requests").insert({
+        distribution_id: distributionId,
+        partner_id: partnerId,
+        reason: reason as any,
+        notes: notes || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["portal-credits", partnerId] });
+      toast({ title: "Creditering aangevraagd" });
+      setOpen(false);
+      setReason("");
+      setNotes("");
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+          <AlertTriangle className="h-3 w-3" /> Crediteren
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Creditering Aanvragen</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 pt-2">
+          <div>
+            <Label>Reden *</Label>
+            <Select value={reason} onValueChange={setReason}>
+              <SelectTrigger className="mt-1"><SelectValue placeholder="Selecteer een reden..." /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(reasonLabels).map(([key, label]) => (
+                  <SelectItem key={key} value={key}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Toelichting (optioneel)</Label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Extra informatie..."
+              className="mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>Annuleren</Button>
+            <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || !reason}>
+              {mutation.isPending ? "Indienen..." : "Indienen"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

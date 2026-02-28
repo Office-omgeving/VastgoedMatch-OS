@@ -52,6 +52,57 @@ export type Database = {
           },
         ]
       }
+      credit_requests: {
+        Row: {
+          created_at: string
+          distribution_id: string
+          id: string
+          notes: string | null
+          partner_id: string
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["credit_status"]
+        }
+        Insert: {
+          created_at?: string
+          distribution_id: string
+          id?: string
+          notes?: string | null
+          partner_id: string
+          reason: Database["public"]["Enums"]["credit_reason"]
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["credit_status"]
+        }
+        Update: {
+          created_at?: string
+          distribution_id?: string
+          id?: string
+          notes?: string | null
+          partner_id?: string
+          reason?: Database["public"]["Enums"]["credit_reason"]
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["credit_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credit_requests_distribution_id_fkey"
+            columns: ["distribution_id"]
+            isOneToOne: false
+            referencedRelation: "distributions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credit_requests_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       distributions: {
         Row: {
           created_at: string
@@ -281,6 +332,7 @@ export type Database = {
           priority_score: number
           status: Database["public"]["Enums"]["partner_status"]
           updated_at: string
+          user_id: string | null
           webhook_url: string | null
         }
         Insert: {
@@ -298,6 +350,7 @@ export type Database = {
           priority_score?: number
           status?: Database["public"]["Enums"]["partner_status"]
           updated_at?: string
+          user_id?: string | null
           webhook_url?: string | null
         }
         Update: {
@@ -315,6 +368,7 @@ export type Database = {
           priority_score?: number
           status?: Database["public"]["Enums"]["partner_status"]
           updated_at?: string
+          user_id?: string | null
           webhook_url?: string | null
         }
         Relationships: []
@@ -419,6 +473,12 @@ export type Database = {
     }
     Enums: {
       app_role: "super_admin" | "account_manager" | "finance" | "support"
+      credit_reason:
+        | "geen_koopintentie"
+        | "project_meer_dan_1_jaar"
+        | "niet_aan_lijn_gekregen"
+        | "dubbele_lead"
+      credit_status: "pending" | "approved" | "rejected"
       delivery_status: "pending" | "sent" | "delivered" | "failed"
       distribution_type: "exclusive" | "shared"
       lead_status:
@@ -563,6 +623,13 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["super_admin", "account_manager", "finance", "support"],
+      credit_reason: [
+        "geen_koopintentie",
+        "project_meer_dan_1_jaar",
+        "niet_aan_lijn_gekregen",
+        "dubbele_lead",
+      ],
+      credit_status: ["pending", "approved", "rejected"],
       delivery_status: ["pending", "sent", "delivered", "failed"],
       distribution_type: ["exclusive", "shared"],
       lead_status: [
