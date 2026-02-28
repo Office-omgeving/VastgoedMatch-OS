@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { validatePhone, validateEmail, validatePostcode } from "@/lib/lead-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -35,9 +36,22 @@ function normalizePhone(phone: string): string {
 
 const formSchema = z.object({
   name: z.string().trim().min(1, "Naam is verplicht").max(200),
-  email: z.string().trim().email("Ongeldig emailadres").max(255).optional().or(z.literal("")),
-  phone: z.string().trim().max(50).optional().or(z.literal("")),
-  postcode: z.string().trim().min(4, "Postcode is verplicht (min 4 tekens)").max(10),
+  email: z.string().trim().max(255).optional().or(z.literal("")).superRefine((val, ctx) => {
+    if (val) {
+      const err = validateEmail(val);
+      if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
+    }
+  }),
+  phone: z.string().trim().max(50).optional().or(z.literal("")).superRefine((val, ctx) => {
+    if (val) {
+      const err = validatePhone(val);
+      if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
+    }
+  }),
+  postcode: z.string().trim().min(1, "Postcode is verplicht").max(10).superRefine((val, ctx) => {
+    const err = validatePostcode(val);
+    if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
+  }),
   product: z.enum(Constants.public.Enums.product_type as unknown as [string, ...string[]]),
   campaign_source: z.string().trim().max(200).optional().or(z.literal("")),
   max_distributions: z.coerce.number().min(1).max(10),

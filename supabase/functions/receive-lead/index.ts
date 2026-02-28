@@ -15,12 +15,56 @@ const VALID_PRODUCTS = [
   "vastgoed",
 ];
 
-// Normalize phone: strip spaces, dashes, +31 prefix, leading 0
+const DISPOSABLE_DOMAINS = new Set([
+  "mailinator.com", "guerrillamail.com", "tempmail.com", "throwaway.email",
+  "yopmail.com", "sharklasers.com", "guerrillamailblock.com", "grr.la",
+  "dispostable.com", "trashmail.com", "10minutemail.com", "temp-mail.org",
+  "fakeinbox.com", "mailnesia.com", "maildrop.cc", "discard.email",
+]);
+
 function normalizePhone(phone: string): string {
   let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  if (p.startsWith("+32")) p = "0" + p.slice(3);
+  if (p.startsWith("0032")) p = "0" + p.slice(4);
   if (p.startsWith("+31")) p = "0" + p.slice(3);
   if (p.startsWith("0031")) p = "0" + p.slice(4);
   return p;
+}
+
+function validatePhone(phone: string | null | undefined): string | null {
+  if (!phone || phone.trim() === "") return null;
+  const normalized = normalizePhone(phone);
+  if (!/^0\d+$/.test(normalized)) return "Ongeldig telefoonnummer: moet beginnen met 0 of landcode (+31/+32)";
+  if (normalized.startsWith("04") && normalized.length === 10) return null;
+  if (/^0[2-9]/.test(normalized) && !normalized.startsWith("04") && (normalized.length === 9 || normalized.length === 10)) return null;
+  if (normalized.startsWith("06") && normalized.length === 10) return null;
+  if (/^0[1-9]\d/.test(normalized) && normalized.length === 10) return null;
+  return `Ongeldig telefoonnummer: geen geldig BE/NL nummer`;
+}
+
+function validateEmail(email: string | null | undefined): string | null {
+  if (!email || email.trim() === "") return null;
+  const trimmed = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return "Ongeldig e-mailadres formaat";
+  const domain = trimmed.split("@")[1];
+  if (DISPOSABLE_DOMAINS.has(domain)) return `Wegwerp e-mailadres niet toegestaan (${domain})`;
+  return null;
+}
+
+function validatePostcode(postcode: string | null | undefined): string | null {
+  if (!postcode || postcode.trim() === "") return "Postcode is verplicht";
+  const trimmed = postcode.trim().toUpperCase().replace(/\s/g, "");
+  if (/^\d{4}$/.test(trimmed)) {
+    const num = parseInt(trimmed);
+    if (num >= 1000 && num <= 9999) return null;
+    return "Ongeldige Belgische postcode (1000-9999)";
+  }
+  if (/^\d{4}[A-Z]{2}$/.test(trimmed)) {
+    const num = parseInt(trimmed.slice(0, 4));
+    if (num >= 1000 && num <= 9999) return null;
+    return "Ongeldige Nederlandse postcode";
+  }
+  return "Ongeldige postcode: gebruik BE (1234) of NL (1234AB) formaat";
 }
 
 Deno.serve(async (req) => {
@@ -55,12 +99,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!postcode || typeof postcode !== "string" || postcode.trim().length < 4) {
-      return new Response(JSON.stringify({ error: "Field 'postcode' is required (min 4 chars)" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     if (!product || !VALID_PRODUCTS.includes(product)) {
       return new Response(
         JSON.stringify({ error: `Field 'product' must be one of: ${VALID_PRODUCTS.join(", ")}` }),
@@ -68,16 +106,56 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Validate lead fields
+    const validationErrors: string[] = [];
+    const phoneError = validatePhone(phone);
+    if (phoneError) validationErrors.push(phoneError);
+    const emailError = validateEmail(email);
+    if (emailError) validationErrors.push(emailError);
+    const postcodeError = validatePostcode(postcode);
+    if (postcodeError) validationErrors.push(postcodeError);
+
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
+    // If validation fails, insert as rejected with reasons
+    if (validationErrors.length > 0) {
+      const { data: rejectedLead, error } = await supabase.from("leads").insert({
+        name: name.trim(),
+        postcode: postcode?.trim() || "0000",
+        product,
+        email: email?.trim().toLowerCase() || null,
+        phone: phone?.trim() || null,
+        campaign_source: campaign_source || null,
+        housing_data: { ...(housing_data || {}), validation_errors: validationErrors },
+        max_distributions: max_distributions ?? 3,
+        status: "rejected",
+      }).select("id, name, status").single();
+
+      if (error) {
+        console.error("Insert error:", error);
+        return new Response(JSON.stringify({ error: "Failed to create lead" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: false,
+          lead: rejectedLead,
+          validation_errors: validationErrors,
+          message: "Lead rejected due to validation errors",
+        }),
+        { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Enhanced duplicate detection: 48h window, fuzzy phone matching
     const dupeWindow = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
     if (email || phone) {
-      // Check by email
       if (email) {
         const { data: emailDupes } = await supabase
           .from("leads")
@@ -96,10 +174,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Check by normalized phone
       if (phone) {
         const normalizedPhone = normalizePhone(phone);
-        // Fetch recent leads with phone in same postcode+product
         const { data: phoneCandidates } = await supabase
           .from("leads")
           .select("id, phone")
@@ -121,7 +197,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Insert lead
+    // Insert valid lead
     const { data: lead, error } = await supabase.from("leads").insert({
       name: name.trim(),
       postcode: postcode.trim(),
