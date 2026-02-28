@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import SectorStrategyCard from "@/components/settings/SectorStrategyCard";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -49,6 +50,7 @@ export default function SettingsPage() {
         <p className="text-muted-foreground">Beheer routing rules en platform instellingen</p>
       </div>
       <CreditSettingsCard />
+      <SectorStrategyCard />
       <RoutingRulesTab />
     </div>
   );
