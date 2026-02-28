@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AddLeadDialog } from "@/components/leads/AddLeadDialog";
 import { CsvImportDialog } from "@/components/leads/CsvImportDialog";
-import { Search } from "lucide-react";
+import { Search, Play, Loader2 } from "lucide-react";
 import { format } from "date-fns";
+import { toast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
 
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
@@ -36,6 +38,8 @@ export default function Leads() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [productFilter, setProductFilter] = useState<string>("all");
+  const [distributing, setDistributing] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const { data: leads, isLoading } = useQuery({
     queryKey: ["leads"],
@@ -46,6 +50,52 @@ export default function Leads() {
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
+    },
+  });
+
+  const distributeMutation = useMutation({
+    mutationFn: async (leadId: string) => {
+      setDistributing(leadId);
+      const { data, error } = await supabase.functions.invoke("distribute-lead", {
+        body: { lead_id: leadId },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      toast({
+        title: "Lead verdeeld",
+        description: `Verdeeld naar ${data.distributed} partner(s): ${data.partners?.join(", ")}`,
+      });
+      setDistributing(null);
+    },
+    onError: (e) => {
+      toast({ title: "Distributie mislukt", description: e.message, variant: "destructive" });
+      setDistributing(null);
+    },
+  });
+
+  const distributeAll = useMutation({
+    mutationFn: async () => {
+      const newLeads = leads?.filter((l) => l.status === "new") ?? [];
+      const results = [];
+      for (const lead of newLeads) {
+        const { data, error } = await supabase.functions.invoke("distribute-lead", {
+          body: { lead_id: lead.id },
+        });
+        results.push({ lead: lead.name, ...(data ?? {}), error: error?.message });
+      }
+      return results;
+    },
+    onSuccess: (results) => {
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      const success = results.filter((r) => r.distributed > 0).length;
+      toast({ title: "Bulk distributie klaar", description: `${success} van ${results.length} leads verdeeld.` });
+    },
+    onError: (e) => {
+      toast({ title: "Fout", description: e.message, variant: "destructive" });
     },
   });
 
@@ -67,6 +117,15 @@ export default function Leads() {
           <p className="text-muted-foreground">Beheer en bekijk alle binnenkomende leads</p>
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => distributeAll.mutate()}
+            disabled={distributeAll.isPending || !leads?.some((l) => l.status === "new")}
+          >
+            {distributeAll.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1 h-3.5 w-3.5" />}
+            Alle nieuwe verdelen
+          </Button>
           <CsvImportDialog />
           <AddLeadDialog />
         </div>
@@ -120,6 +179,7 @@ export default function Leads() {
                   <TableHead>Bron</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Datum</TableHead>
+                  <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -134,6 +194,23 @@ export default function Leads() {
                       <TableCell className="text-muted-foreground">{l.campaign_source || "—"}</TableCell>
                       <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                       <TableCell className="text-muted-foreground text-xs">{format(new Date(l.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
+                      <TableCell>
+                        {l.status === "new" && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            disabled={distributing === l.id}
+                            onClick={() => distributeMutation.mutate(l.id)}
+                          >
+                            {distributing === l.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                        )}
+                      </TableCell>
                     </TableRow>
                   );
                 })}

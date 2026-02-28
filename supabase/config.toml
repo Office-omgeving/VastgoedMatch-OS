@@ -1,1 +1,4 @@
 project_id = "deoqjqcxoebhanyzrtyx"
+
+[functions.distribute-lead]
+verify_jwt = true
