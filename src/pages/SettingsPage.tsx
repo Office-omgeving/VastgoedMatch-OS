@@ -9,9 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2, Settings2, ShieldCheck, FileText } from "lucide-react";
+import { Plus, Trash2, Settings2, ShieldCheck, FileText, Pencil } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 export default function SettingsPage() {
   return (
@@ -160,6 +162,20 @@ function RoutingRulesTab() {
 
 function ContractsTab() {
   const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [partnerId, setPartnerId] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [terms, setTerms] = useState("");
+
+  const { data: partners } = useQuery({
+    queryKey: ["partners-list"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("partners").select("id, name").order("name");
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const { data: contracts, isLoading } = useQuery({
     queryKey: ["contracts"],
@@ -173,6 +189,30 @@ function ContractsTab() {
     },
   });
 
+  const addMutation = useMutation({
+    mutationFn: async () => {
+      if (!partnerId) throw new Error("Selecteer een partner");
+      if (!startDate) throw new Error("Startdatum is verplicht");
+      const { error } = await supabase.from("contracts").insert({
+        partner_id: partnerId,
+        start_date: startDate,
+        end_date: endDate || null,
+        terms: terms ? { notes: terms } : null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contracts"] });
+      setShowForm(false);
+      setPartnerId("");
+      setStartDate("");
+      setEndDate("");
+      setTerms("");
+      toast({ title: "Contract aangemaakt" });
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
   const toggleMutation = useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
       const { error } = await supabase.from("contracts").update({ is_active }).eq("id", id);
@@ -181,13 +221,77 @@ function ContractsTab() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["contracts"] }),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("contracts").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contracts"] });
+      toast({ title: "Contract verwijderd" });
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Contracts</CardTitle>
-        <CardDescription>Overzicht van partner contracten</CardDescription>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="text-base">Contracten</CardTitle>
+          <CardDescription>Overzicht en beheer van partner contracten</CardDescription>
+        </div>
+        {!showForm && (
+          <Button size="sm" onClick={() => setShowForm(true)}>
+            <Plus className="mr-1 h-3.5 w-3.5" /> Contract Toevoegen
+          </Button>
+        )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {showForm && (
+          <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+            <p className="text-sm font-medium">Nieuw contract</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="col-span-2">
+                <Label className="text-xs">Partner *</Label>
+                <Select value={partnerId} onValueChange={setPartnerId}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder="Selecteer partner..." /></SelectTrigger>
+                  <SelectContent>
+                    {partners?.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Startdatum *</Label>
+                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-xs">Einddatum</Label>
+                <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs">Voorwaarden / Notities</Label>
+              <Textarea
+                value={terms}
+                onChange={(e) => setTerms(e.target.value)}
+                placeholder="Bijv. minimale afname, betalingsvoorwaarden, SLA..."
+                className="mt-1"
+                rows={3}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => { setShowForm(false); setPartnerId(""); setStartDate(""); setEndDate(""); setTerms(""); }}>
+                Annuleren
+              </Button>
+              <Button size="sm" onClick={() => addMutation.mutate()} disabled={addMutation.isPending || !partnerId || !startDate}>
+                {addMutation.isPending ? "Opslaan..." : "Opslaan"}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex h-12 items-center justify-center">
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -201,19 +305,30 @@ function ContractsTab() {
                 <TableHead>Partner</TableHead>
                 <TableHead>Startdatum</TableHead>
                 <TableHead>Einddatum</TableHead>
+                <TableHead>Voorwaarden</TableHead>
                 <TableHead>Actief</TableHead>
+                <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {contracts.map((c) => {
                 const partner = c.partners as any;
+                const contractTerms = c.terms as any;
                 return (
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{partner?.name || "—"}</TableCell>
                     <TableCell>{format(new Date(c.start_date), "dd-MM-yyyy")}</TableCell>
-                    <TableCell>{c.end_date ? format(new Date(c.end_date), "dd-MM-yyyy") : "Onbepaald"}</TableCell>
+                    <TableCell>{c.end_date ? format(new Date(c.end_date), "dd-MM-yyyy") : <span className="text-muted-foreground">Onbepaald</span>}</TableCell>
+                    <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
+                      {contractTerms?.notes || "—"}
+                    </TableCell>
                     <TableCell>
                       <Switch checked={c.is_active} onCheckedChange={(v) => toggleMutation.mutate({ id: c.id, is_active: v })} />
+                    </TableCell>
+                    <TableCell>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => deleteMutation.mutate(c.id)}>
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
