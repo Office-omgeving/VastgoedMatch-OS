@@ -6,6 +6,14 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+// Normalize phone for cross-product dedup matching
+function normalizePhone(phone: string): string {
+  let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  if (p.startsWith("+31")) p = "0" + p.slice(3);
+  if (p.startsWith("0031")) p = "0" + p.slice(4);
+  return p;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -48,16 +56,21 @@ Deno.serve(async (req) => {
 
     const postcode4 = lead.postcode.substring(0, 4);
 
-    // 2. Fetch routing rules
-    const { data: rules } = await supabase
+    // 2. Fetch routing rules — prefer product-specific rule, fallback to generic
+    const { data: allRules } = await supabase
       .from("routing_rules")
       .select("*")
       .eq("is_active", true)
-      .limit(1)
-      .single();
+      .order("created_at", { ascending: false });
+
+    const productRule = allRules?.find((r: any) => r.product === lead.product);
+    const genericRule = allRules?.find((r: any) => !r.product);
+    const rules = productRule ?? genericRule ?? null;
 
     const maxDistributions = rules?.max_distributions_per_lead ?? lead.max_distributions ?? 3;
     const cooldownMinutes = rules?.cooldown_minutes ?? 0;
+    const strategy: string = (rules as any)?.strategy ?? "priority";
+    const crossProductDedup: boolean = (rules as any)?.cross_product_dedup ?? false;
 
     // 3. Check existing distributions for this lead
     const { data: existingDist } = await supabase
@@ -97,7 +110,57 @@ Deno.serve(async (req) => {
       return partner?.status === "active" && !alreadyAssigned.has(pp.partner_id);
     });
 
-    // 5. Check postcode match via partner_regions
+    // 5. Cross-product dedup: exclude partners who already got this person for another product
+    let crossProductExcluded = new Set<string>();
+    if (crossProductDedup && (lead.email || lead.phone)) {
+      // Find other leads from same person (matching email or normalized phone + same postcode)
+      let relatedLeadIds: string[] = [];
+
+      if (lead.email) {
+        const { data: emailMatches } = await supabase
+          .from("leads")
+          .select("id")
+          .eq("email", lead.email)
+          .eq("postcode", lead.postcode)
+          .neq("id", lead_id);
+        relatedLeadIds.push(...(emailMatches?.map((l) => l.id) ?? []));
+      }
+
+      if (lead.phone) {
+        const normalizedPhone = normalizePhone(lead.phone);
+        const { data: phoneCandidates } = await supabase
+          .from("leads")
+          .select("id, phone")
+          .eq("postcode", lead.postcode)
+          .neq("id", lead_id)
+          .not("phone", "is", null);
+
+        const phoneMatches = phoneCandidates?.filter(
+          (l) => l.phone && normalizePhone(l.phone) === normalizedPhone
+        ) ?? [];
+        relatedLeadIds.push(...phoneMatches.map((l) => l.id));
+      }
+
+      // Deduplicate lead IDs
+      relatedLeadIds = [...new Set(relatedLeadIds)];
+
+      if (relatedLeadIds.length > 0) {
+        // Find which partners already received distributions for these related leads
+        const { data: crossDist } = await supabase
+          .from("distributions")
+          .select("partner_id")
+          .in("lead_id", relatedLeadIds);
+
+        crossDist?.forEach((d) => crossProductExcluded.add(d.partner_id));
+      }
+    }
+
+    // Apply cross-product exclusion
+    const afterCrossProduct = crossProductDedup
+      ? activeProducts.filter((pp) => !crossProductExcluded.has(pp.partner_id))
+      : activeProducts;
+
+    // 6. Check postcode match via partner_regions
     const { data: regions } = await supabase
       .from("partner_regions")
       .select("partner_id, is_blacklisted, postcode_prefix");
@@ -116,21 +179,23 @@ Deno.serve(async (req) => {
     });
 
     // Partners must have a matching (non-blacklisted) region
-    const regionFiltered = activeProducts.filter((pp) => {
+    const regionFiltered = afterCrossProduct.filter((pp) => {
       const region = regionMap.get(pp.partner_id);
-      // Must have at least one whitelisted region and not be blacklisted
       return region && region.whitelisted && !region.blacklisted;
     });
 
     if (!regionFiltered.length) {
       await supabase.from("leads").update({ status: "rejected" }).eq("id", lead_id);
+      const reason = crossProductExcluded.size > 0
+        ? "No partners match (cross-product dedup excluded some)"
+        : "No partners match postcode region";
       return new Response(
-        JSON.stringify({ error: "No partners match postcode region", distributed: 0 }),
+        JSON.stringify({ error: reason, distributed: 0, cross_product_excluded: crossProductExcluded.size }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // 6. Capacity check: count today's and month's distributions per partner
+    // 7. Capacity check: count today's and month's distributions per partner
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
@@ -155,7 +220,7 @@ Deno.serve(async (req) => {
     const monthlyMap = new Map<string, number>();
     monthlyCounts?.forEach((d) => monthlyMap.set(d.partner_id, (monthlyMap.get(d.partner_id) ?? 0) + 1));
 
-    // 7. Cooldown check
+    // 8. Cooldown check
     let cooldownCutoff: string | null = null;
     if (cooldownMinutes > 0) {
       cooldownCutoff = new Date(Date.now() - cooldownMinutes * 60 * 1000).toISOString();
@@ -173,17 +238,14 @@ Deno.serve(async (req) => {
 
     // Filter by capacity and cooldown
     const eligible = regionFiltered.filter((pp) => {
-      // Capacity day
       if (pp.max_leads_per_day != null) {
         const todayCount = dailyMap.get(pp.partner_id) ?? 0;
         if (todayCount >= pp.max_leads_per_day) return false;
       }
-      // Capacity month
       if (pp.max_leads_per_month != null) {
         const monthCount = monthlyMap.get(pp.partner_id) ?? 0;
         if (monthCount >= pp.max_leads_per_month) return false;
       }
-      // Cooldown
       if (cooldownSet.has(pp.partner_id)) return false;
       return true;
     });
@@ -195,22 +257,79 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 8. Sort by priority (highest first), then determine exclusive vs shared
-    eligible.sort((a, b) => b.priority_score - a.priority_score);
+    // 9. Apply distribution strategy to sort/select partners
+    let sorted: typeof eligible;
 
-    // Check if any partner wants exclusive — highest priority exclusive partner gets it alone
-    const exclusivePartner = eligible.find((pp) => pp.distribution_type === "exclusive");
+    switch (strategy) {
+      case "round_robin": {
+        // Get last assigned partner for this product
+        const { data: rrState } = await supabase
+          .from("round_robin_state")
+          .select("last_partner_id")
+          .eq("product", lead.product)
+          .single();
 
-    let toDistribute: typeof eligible;
-    if (exclusivePartner) {
-      // Exclusive: only 1 partner
-      toDistribute = [exclusivePartner];
-    } else {
-      // Shared: top N partners up to remaining slots
-      toDistribute = eligible.slice(0, remaining);
+        const lastPartnerId = rrState?.last_partner_id;
+
+        // Sort by partner_id for stable ordering
+        sorted = [...eligible].sort((a, b) => a.partner_id.localeCompare(b.partner_id));
+
+        if (lastPartnerId) {
+          // Rotate: find the index after the last assigned partner
+          const lastIdx = sorted.findIndex((pp) => pp.partner_id === lastPartnerId);
+          if (lastIdx >= 0 && lastIdx < sorted.length - 1) {
+            // Rotate array so next partner is first
+            sorted = [...sorted.slice(lastIdx + 1), ...sorted.slice(0, lastIdx + 1)];
+          }
+        }
+        break;
+      }
+
+      case "capacity_first": {
+        // Sort by remaining capacity (most remaining capacity first)
+        sorted = [...eligible].sort((a, b) => {
+          const aDaily = a.max_leads_per_day != null
+            ? a.max_leads_per_day - (dailyMap.get(a.partner_id) ?? 0)
+            : Infinity;
+          const bDaily = b.max_leads_per_day != null
+            ? b.max_leads_per_day - (dailyMap.get(b.partner_id) ?? 0)
+            : Infinity;
+          const aMonthly = a.max_leads_per_month != null
+            ? a.max_leads_per_month - (monthlyMap.get(a.partner_id) ?? 0)
+            : Infinity;
+          const bMonthly = b.max_leads_per_month != null
+            ? b.max_leads_per_month - (monthlyMap.get(b.partner_id) ?? 0)
+            : Infinity;
+
+          // Use the minimum of daily/monthly remaining as the bottleneck
+          const aRemaining = Math.min(aDaily, aMonthly);
+          const bRemaining = Math.min(bDaily, bMonthly);
+
+          // Higher remaining capacity first
+          return bRemaining - aRemaining;
+        });
+        break;
+      }
+
+      case "priority":
+      default: {
+        // Sort by priority score (highest first) — original behavior
+        sorted = [...eligible].sort((a, b) => b.priority_score - a.priority_score);
+        break;
+      }
     }
 
-    // 9. Create distributions
+    // Check if any partner wants exclusive — highest priority exclusive partner gets it alone
+    const exclusivePartner = sorted.find((pp) => pp.distribution_type === "exclusive");
+
+    let toDistribute: typeof sorted;
+    if (exclusivePartner) {
+      toDistribute = [exclusivePartner];
+    } else {
+      toDistribute = sorted.slice(0, remaining);
+    }
+
+    // 10. Create distributions
     const distributions = toDistribute.map((pp) => ({
       lead_id: lead_id,
       partner_id: pp.partner_id,
@@ -232,10 +351,21 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 10. Update lead status
+    // 11. Update round-robin state if using that strategy
+    if (strategy === "round_robin" && toDistribute.length > 0) {
+      const lastAssigned = toDistribute[toDistribute.length - 1].partner_id;
+      await supabase
+        .from("round_robin_state")
+        .upsert(
+          { product: lead.product, last_partner_id: lastAssigned, updated_at: new Date().toISOString() },
+          { onConflict: "product" }
+        );
+    }
+
+    // 12. Update lead status
     await supabase.from("leads").update({ status: "distributed" }).eq("id", lead_id);
 
-    // 11. Deliver via webhook and/or email if configured
+    // 13. Deliver via webhook and/or email if configured
     const leadPayload = {
       name: lead.name,
       email: lead.email,
@@ -329,6 +459,8 @@ Deno.serve(async (req) => {
         distributed: inserted?.length ?? 0,
         partners: partnerNames,
         distributions: inserted,
+        strategy,
+        cross_product_excluded: crossProductExcluded.size,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
