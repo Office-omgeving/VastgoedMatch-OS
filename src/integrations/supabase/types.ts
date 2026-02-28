@@ -90,6 +90,7 @@ export type Database = {
           notes: string | null
           partner_id: string
           reason: Database["public"]["Enums"]["credit_reason"]
+          review_notes: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           status: Database["public"]["Enums"]["credit_status"]
@@ -101,6 +102,7 @@ export type Database = {
           notes?: string | null
           partner_id: string
           reason: Database["public"]["Enums"]["credit_reason"]
+          review_notes?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: Database["public"]["Enums"]["credit_status"]
@@ -112,6 +114,7 @@ export type Database = {
           notes?: string | null
           partner_id?: string
           reason?: Database["public"]["Enums"]["credit_reason"]
+          review_notes?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: Database["public"]["Enums"]["credit_status"]

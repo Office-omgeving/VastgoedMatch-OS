@@ -207,7 +207,7 @@ export default function PartnerPortal() {
                             </TableCell>
                             <TableCell>
                               {creditReq ? (
-                                <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} />
+                                <CreditStatusBadge status={creditReq.status} reason={creditReq.reason} reviewNotes={(creditReq as any).review_notes} />
                               ) : expired ? (
                                 <Badge variant="default" className="gap-1 text-xs">
                                   <CheckCircle className="h-3 w-3" /> Geaccepteerd
@@ -419,7 +419,7 @@ function PartnerInvoicesTab({ partnerId }: { partnerId: string }) {
   );
 }
 
-function CreditStatusBadge({ status, reason }: { status: string; reason: string }) {
+function CreditStatusBadge({ status, reason, reviewNotes }: { status: string; reason: string; reviewNotes?: string | null }) {
   const config = statusConfig[status] ?? statusConfig.pending;
   const Icon = config.icon;
   return (
@@ -429,6 +429,11 @@ function CreditStatusBadge({ status, reason }: { status: string; reason: string 
         {config.label}
       </Badge>
       <span className="text-xs text-muted-foreground truncate max-w-[160px]">{reasonLabels[reason] ?? reason}</span>
+      {reviewNotes && (
+        <span className="text-xs text-muted-foreground italic truncate max-w-[220px]" title={reviewNotes}>
+          {reviewNotes}
+        </span>
+      )}
     </div>
   );
 }

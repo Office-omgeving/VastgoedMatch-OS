@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag, ThumbsUp, ThumbsDown } from "lucide-react";
 import { format } from "date-fns";
+import { toast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
 
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
@@ -215,36 +218,120 @@ export default function LeadDetail() {
 
       {/* Credit Requests */}
       {creditRequests && creditRequests.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle className="text-base">Credit Requests ({creditRequests.length})</CardTitle></CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Partner</TableHead>
-                  <TableHead>Reden</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Datum</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {creditRequests.map((cr) => (
-                  <TableRow key={cr.id}>
-                    <TableCell>{(cr.partners as any)?.name ?? "—"}</TableCell>
-                    <TableCell className="text-sm">{cr.reason}</TableCell>
-                    <TableCell>
-                      <Badge variant={cr.status === "approved" ? "default" : cr.status === "rejected" ? "destructive" : "outline"}>
-                        {cr.status === "approved" ? "Goedgekeurd" : cr.status === "rejected" ? "Afgewezen" : "In behandeling"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{format(new Date(cr.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        <CreditRequestsSection creditRequests={creditRequests} />
       )}
     </div>
+  );
+}
+
+const reasonLabels: Record<string, string> = {
+  geen_koopintentie: "Geen koopintentie",
+  project_meer_dan_1_jaar: "Project > 1 jaar",
+  niet_aan_lijn_gekregen: "Niet aan lijn gekregen",
+  dubbele_lead: "Dubbele lead",
+};
+
+function CreditRequestsSection({ creditRequests }: { creditRequests: any[] }) {
+  const queryClient = useQueryClient();
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+
+  const reviewMutation = useMutation({
+    mutationFn: async ({ id, status, notes }: { id: string; status: string; notes: string }) => {
+      const { error } = await supabase
+        .from("credit_requests")
+        .update({ 
+          status, 
+          reviewed_at: new Date().toISOString(),
+          review_notes: notes || null,
+        } as any)
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["lead-credits"] });
+      toast({ title: "Creditering beoordeeld" });
+    },
+    onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Credit Requests ({creditRequests.length})</CardTitle></CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Partner</TableHead>
+              <TableHead>Reden</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Beoordeling</TableHead>
+              <TableHead>Datum</TableHead>
+              <TableHead className="w-40" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {creditRequests.map((cr) => (
+              <TableRow key={cr.id}>
+                <TableCell>{(cr.partners as any)?.name ?? "—"}</TableCell>
+                <TableCell className="text-sm">{reasonLabels[cr.reason] ?? cr.reason}</TableCell>
+                <TableCell>
+                  <Badge variant={cr.status === "approved" ? "default" : cr.status === "rejected" ? "destructive" : "outline"}>
+                    {cr.status === "approved" ? "Goedgekeurd" : cr.status === "rejected" ? "Afgewezen" : "In behandeling"}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  {(cr as any).review_notes ? (
+                    <span className="text-xs text-muted-foreground italic max-w-[250px] block truncate" title={(cr as any).review_notes}>
+                      {(cr as any).review_notes}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">{format(new Date(cr.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
+                <TableCell>
+                  {cr.status === "pending" && (
+                    <div className="flex flex-col gap-1.5">
+                      <Textarea
+                        placeholder="Reden van beoordeling..."
+                        value={reviewNotes[cr.id] ?? ""}
+                        onChange={(e) => setReviewNotes((prev) => ({ ...prev, [cr.id]: e.target.value }))}
+                        className="text-xs h-16 min-h-0"
+                      />
+                      <div className="flex gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs gap-1"
+                          onClick={() => reviewMutation.mutate({ id: cr.id, status: "approved", notes: reviewNotes[cr.id] ?? "" })}
+                          disabled={reviewMutation.isPending}
+                        >
+                          <ThumbsUp className="h-3 w-3" /> Goedkeuren
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          className="h-7 text-xs gap-1"
+                          onClick={() => {
+                            if (!reviewNotes[cr.id]?.trim()) {
+                              toast({ title: "Vul een reden in", description: "Bij afwijzen is een toelichting verplicht.", variant: "destructive" });
+                              return;
+                            }
+                            reviewMutation.mutate({ id: cr.id, status: "rejected", notes: reviewNotes[cr.id] });
+                          }}
+                          disabled={reviewMutation.isPending}
+                        >
+                          <ThumbsDown className="h-3 w-3" /> Afwijzen
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
