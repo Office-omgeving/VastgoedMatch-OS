@@ -4,7 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Mail, Phone, User } from "lucide-react";
+import { ArrowLeft, Mail, Phone, User, Copy, Key } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { EditPartnerDialog } from "@/components/partners/EditPartnerDialog";
 import { DeletePartnerDialog } from "@/components/partners/DeletePartnerDialog";
 import { PartnerRegions } from "@/components/partners/PartnerRegions";
@@ -91,6 +94,62 @@ export default function PartnerDetail() {
           {partner.notes && (
             <span className="text-muted-foreground">· {partner.notes}</span>
           )}
+        </CardContent>
+      </Card>
+
+      {/* CRM Webhook */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <Key className="h-4 w-4" /> CRM Webhook Koppeling
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div>
+            <Label className="text-xs text-muted-foreground">Webhook URL</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                readOnly
+                value={`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/crm-lead-lost`}
+                className="font-mono text-xs"
+              />
+              <Button
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                onClick={() => {
+                  navigator.clipboard.writeText(`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/crm-lead-lost`);
+                  toast({ title: "URL gekopieerd" });
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+          <div>
+            <Label className="text-xs text-muted-foreground">API Key (header: <code className="text-xs">x-crm-api-key</code>)</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                readOnly
+                value={(partner as any).crm_api_key ?? "—"}
+                className="font-mono text-xs"
+              />
+              <Button
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                onClick={() => {
+                  navigator.clipboard.writeText((partner as any).crm_api_key ?? "");
+                  toast({ title: "API key gekopieerd" });
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Stuur een POST met header <code>x-crm-api-key</code> en body: <code>{`{"email":"...", "status":"lost"}`}</code>
+          </p>
         </CardContent>
       </Card>
 
