@@ -14,6 +14,7 @@ import { PartnerRegions } from "@/components/partners/PartnerRegions";
 import { PartnerProducts } from "@/components/partners/PartnerProducts";
 import { PartnerStatusToggle } from "@/components/partners/PartnerStatusToggle";
 import { LinkPartnerUser } from "@/components/partners/LinkPartnerUser";
+import { PartnerPerformance } from "@/components/partners/PartnerPerformance";
 
 export default function PartnerDetail() {
   const { id } = useParams<{ id: string }>();
@@ -152,6 +153,9 @@ export default function PartnerDetail() {
           </p>
         </CardContent>
       </Card>
+
+      {/* Performance metrics */}
+      <PartnerPerformance partnerId={partner.id} />
 
       {/* Partner login account */}
       <LinkPartnerUser partnerId={partner.id} currentUserId={partner.user_id} />
