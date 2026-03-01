@@ -234,7 +234,24 @@ Deno.serve(async (req) => {
       });
     }
 
-    return new Response(JSON.stringify({ success: true, lead }), {
+    // Auto-distribute the lead
+    let distribution = null;
+    try {
+      const distributeUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/distribute-lead`;
+      const distRes = await fetch(distributeUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ lead_id: lead.id }),
+      });
+      distribution = await distRes.json().catch(() => null);
+    } catch (e) {
+      console.error("Auto-distribute failed:", e);
+    }
+
+    return new Response(JSON.stringify({ success: true, lead, distribution }), {
       status: 201, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
