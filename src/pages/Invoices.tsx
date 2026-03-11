@@ -379,7 +379,7 @@ export default function Invoices() {
         <PartnerInvoiceDetail
           partner={detailPartner}
           periodLabel={periodLabel}
-          periodStart={periodStart}
+          periodStart={startDate}
           onClose={() => setDetailPartner(null)}
           onDownload={() => exportPartnerLeadsCSV(detailPartner)}
         />
