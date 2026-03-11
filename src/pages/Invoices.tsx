@@ -207,19 +207,47 @@ export default function Invoices() {
           <h1 className="text-2xl font-bold tracking-tight">Facturatie</h1>
           <p className="text-muted-foreground">Factuuroverzichten per partner met lead-details en crediteringen</p>
         </div>
-        <div className="flex gap-2">
-          <Select value={String(periodOffset)} onValueChange={(v) => setPeriodOffset(Number(v))}>
-            <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
-                <SelectItem key={i} value={String(i)}>
-                  {format(startOfMonth(subMonths(new Date(), i)), "MMMM yyyy", { locale: nl })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn("w-[160px] justify-start text-left font-normal", !startDate && "text-muted-foreground")}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {format(startDate, "dd MMM yyyy", { locale: nl })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={startDate}
+                onSelect={(d) => d && setStartDate(d)}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+                locale={nl}
+              />
+            </PopoverContent>
+          </Popover>
+          <span className="text-sm text-muted-foreground">t/m</span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn("w-[160px] justify-start text-left font-normal", !endDate && "text-muted-foreground")}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {format(endDate, "dd MMM yyyy", { locale: nl })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={endDate}
+                onSelect={(d) => d && setEndDate(d)}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+                locale={nl}
+              />
+            </PopoverContent>
+          </Popover>
           <Button variant="outline" onClick={exportSummaryCSV} disabled={!partnerInvoices?.length}>
-            <Download className="mr-2 h-4 w-4" /> Overzicht CSV
+            <Download className="mr-2 h-4 w-4" /> CSV
+          </Button>
           </Button>
         </div>
       </div>
