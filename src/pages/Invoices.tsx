@@ -388,7 +388,7 @@ function PartnerInvoiceDetail({
         <div className="space-y-6">
           {/* Invoice summary */}
           <Card className="bg-muted/30">
-            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-5">
               <div>
                 <p className="text-xs text-muted-foreground">Periode</p>
                 <p className="font-medium capitalize">{periodLabel}</p>
@@ -405,6 +405,12 @@ function PartnerInvoiceDetail({
                 <p className="text-xs text-muted-foreground">Crediteringen</p>
                 <p className="font-medium text-destructive">
                   {partner.creditCents > 0 ? `-€${(partner.creditCents / 100).toFixed(2)}` : "€0,00"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Max Credit ({partner.maxCreditPct}%)</p>
+                <p className="font-medium text-orange-500">
+                  -€{(partner.maxCreditReserveCents / 100).toFixed(2)}
                 </p>
               </div>
             </CardContent>
