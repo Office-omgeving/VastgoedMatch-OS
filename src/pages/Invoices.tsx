@@ -126,6 +126,8 @@ export default function Invoices() {
             approvedCredits: [],
             totalCents: 0,
             creditCents: 0,
+            maxCreditPct: maxCreditMap.get(d.partner_id) ?? 15,
+            maxCreditReserveCents: 0,
             netCents: 0,
           });
         }
