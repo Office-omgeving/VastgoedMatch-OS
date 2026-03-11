@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,9 +6,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Save, TrendingUp, TrendingDown, Euro } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Save, Euro, CalendarIcon, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { format, eachDayOfInterval, isSameDay, isWithinInterval, startOfDay, differenceInDays, addDays } from "date-fns";
+import { nl } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -26,154 +33,119 @@ interface Props {
   endDate: Date;
 }
 
+interface AdSpendEntry {
+  id: string;
+  platform: string;
+  product: string;
+  period_start: string;
+  period_end: string;
+  spend_cents: number;
+  notes: string | null;
+}
+
 export default function MetaAdSpend({ startDate, endDate }: Props) {
   const queryClient = useQueryClient();
-  const periodStartStr = format(startDate, "yyyy-MM-dd");
-  const periodEndStr = format(endDate, "yyyy-MM-dd");
+  const [showAddDialog, setShowAddDialog] = useState(false);
 
-  // Local state for editing spend values
-  const [spendInputs, setSpendInputs] = useState<Record<string, string>>({});
-
-  // Fetch existing ad_spend for this period
-  const { data: adSpendData } = useQuery({
-    queryKey: ["ad-spend", periodStartStr, periodEndStr],
+  // Fetch ALL ad_spend entries that overlap with the view period
+  const { data: adSpendEntries } = useQuery({
+    queryKey: ["ad-spend-entries", startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("ad_spend")
         .select("*")
         .eq("platform", "meta")
-        .eq("period_start", periodStartStr)
-        .eq("period_end", periodEndStr);
+        .lte("period_start", format(endDate, "yyyy-MM-dd"))
+        .gte("period_end", format(startDate, "yyyy-MM-dd"))
+        .order("period_start", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as AdSpendEntry[];
     },
   });
 
-  // Fetch revenue per product for this period
+  // Fetch revenue per product
   const { data: revenueData } = useQuery({
-    queryKey: ["revenue-by-product", periodStartStr, periodEndStr],
+    queryKey: ["revenue-by-product", startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
-      const { data: distributions, error } = await supabase
+      const { data: distWithIds, error } = await supabase
         .from("distributions")
-        .select(`
-          price_cents, partner_id,
-          leads:lead_id (product)
-        `)
+        .select("id, price_cents, leads:lead_id (product)")
         .gte("created_at", startDate.toISOString())
         .lte("created_at", endDate.toISOString())
         .eq("delivery_status", "delivered");
       if (error) throw error;
 
-      // Also get approved credits
-      const distIds = distributions?.map((d: any) => d.partner_id) ?? [];
-      let creditsByProduct: Record<string, number> = {};
-
-      if (distributions?.length) {
-        const allDistIds = distributions.map((d: any) => {
-          // We need distribution ids, not partner_ids
-          return null;
-        });
-        // Re-fetch with ids
-        const { data: distWithIds } = await supabase
-          .from("distributions")
-          .select("id, price_cents, leads:lead_id (product)")
-          .gte("created_at", startDate.toISOString())
-          .lte("created_at", endDate.toISOString())
-          .eq("delivery_status", "delivered");
-
-        const ids = distWithIds?.map((d: any) => d.id) ?? [];
-        if (ids.length > 0) {
-          const { data: credits } = await supabase
-            .from("credit_requests")
-            .select("distribution_id, status")
-            .in("distribution_id", ids)
-            .eq("status", "approved");
-
-          const creditedDistIds = new Set((credits ?? []).map((c) => c.distribution_id));
-          distWithIds?.forEach((d: any) => {
-            const product = (d.leads as any)?.product;
-            if (product && creditedDistIds.has(d.id)) {
-              creditsByProduct[product] = (creditsByProduct[product] ?? 0) + d.price_cents;
-            }
-          });
-        }
+      const ids = distWithIds?.map((d: any) => d.id) ?? [];
+      let creditedDistIds = new Set<string>();
+      if (ids.length > 0) {
+        const { data: credits } = await supabase
+          .from("credit_requests")
+          .select("distribution_id")
+          .in("distribution_id", ids)
+          .eq("status", "approved");
+        creditedDistIds = new Set((credits ?? []).map((c) => c.distribution_id));
       }
 
-      // Group revenue by product
       const revenueByProduct: Record<string, { gross: number; leads: number; credits: number }> = {};
-      distributions?.forEach((d: any) => {
+      distWithIds?.forEach((d: any) => {
         const product = (d.leads as any)?.product;
         if (!product) return;
-        if (!revenueByProduct[product]) {
-          revenueByProduct[product] = { gross: 0, leads: 0, credits: 0 };
-        }
+        if (!revenueByProduct[product]) revenueByProduct[product] = { gross: 0, leads: 0, credits: 0 };
         revenueByProduct[product].gross += d.price_cents;
         revenueByProduct[product].leads += 1;
-      });
-
-      // Merge credits
-      Object.entries(creditsByProduct).forEach(([product, cents]) => {
-        if (revenueByProduct[product]) {
-          revenueByProduct[product].credits = cents;
+        if (creditedDistIds.has(d.id)) {
+          revenueByProduct[product].credits += d.price_cents;
         }
       });
-
       return revenueByProduct;
     },
   });
 
-  // Save mutation
-  const saveMutation = useMutation({
-    mutationFn: async (entries: { product: string; spend_cents: number }[]) => {
-      for (const entry of entries) {
-        const { error } = await supabase
-          .from("ad_spend")
-          .upsert(
-            {
-              platform: "meta",
-              product: entry.product as any,
-              period_start: periodStartStr,
-              period_end: periodEndStr,
-              spend_cents: entry.spend_cents,
-            },
-            { onConflict: "platform,product,period_start,period_end" }
-          );
-        if (error) throw error;
-      }
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("ad_spend").delete().eq("id", id);
+      if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ad-spend"] });
-      toast.success("META kosten opgeslagen");
+      queryClient.invalidateQueries({ queryKey: ["ad-spend-entries"] });
+      toast.success("Kosteninvoer verwijderd");
     },
-    onError: () => toast.error("Opslaan mislukt"),
   });
 
-  // Build spend map from DB
-  const spendMap = new Map<string, number>();
-  adSpendData?.forEach((row) => spendMap.set(row.product, row.spend_cents));
+  // Aggregate spend per product
+  const spendByProduct = useMemo(() => {
+    const map: Record<string, number> = {};
+    adSpendEntries?.forEach((e) => {
+      map[e.product] = (map[e.product] ?? 0) + e.spend_cents;
+    });
+    return map;
+  }, [adSpendEntries]);
 
-  const getSpendCents = (product: string): number => {
-    if (spendInputs[product] !== undefined) {
-      return Math.round(parseFloat(spendInputs[product] || "0") * 100);
-    }
-    return spendMap.get(product) ?? 0;
-  };
+  // Gap detection: check which days in the view range are NOT covered by any entry
+  const viewDays = useMemo(() => {
+    if (differenceInDays(endDate, startDate) > 366) return [];
+    return eachDayOfInterval({ start: startOfDay(startDate), end: startOfDay(endDate) });
+  }, [startDate, endDate]);
 
-  const handleSave = () => {
-    const entries = ALL_PRODUCTS.map((product) => ({
-      product,
-      spend_cents: getSpendCents(product),
-    }));
-    saveMutation.mutate(entries);
-  };
+  const coveredDays = useMemo(() => {
+    const covered = new Set<string>();
+    adSpendEntries?.forEach((e) => {
+      const entryStart = startOfDay(new Date(e.period_start));
+      const entryEnd = startOfDay(new Date(e.period_end));
+      const days = eachDayOfInterval({ start: entryStart, end: entryEnd });
+      days.forEach((d) => covered.add(format(d, "yyyy-MM-dd")));
+    });
+    return covered;
+  }, [adSpendEntries]);
 
-  // Calculate totals
-  const totalSpend = ALL_PRODUCTS.reduce((s, p) => s + getSpendCents(p), 0);
+  const totalSpend = ALL_PRODUCTS.reduce((s, p) => s + (spendByProduct[p] ?? 0), 0);
   const totalGross = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.gross ?? 0), 0);
   const totalCredits = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.credits ?? 0), 0);
   const totalNet = totalGross - totalCredits;
   const totalProfit = totalNet - totalSpend;
   const totalLeads = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.leads ?? 0), 0);
+  const gapCount = viewDays.filter((d) => !coveredDays.has(format(d, "yyyy-MM-dd"))).length;
 
   return (
     <div className="space-y-6">
@@ -185,6 +157,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">€{(totalSpend / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">{adSpendEntries?.length ?? 0} invoeren</p>
           </CardContent>
         </Card>
         <Card>
@@ -218,19 +191,127 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         </Card>
       </div>
 
-      {/* Per sector table */}
+      {/* Timeline gap detection */}
+      {viewDays.length > 0 && viewDays.length <= 92 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-base">Kosten Dekking</CardTitle>
+                <CardDescription>
+                  {gapCount === 0
+                    ? "✅ Alle dagen zijn gedekt"
+                    : `⚠️ ${gapCount} dag${gapCount !== 1 ? "en" : ""} zonder kosteninvoer`}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-[3px]">
+              {viewDays.map((day) => {
+                const key = format(day, "yyyy-MM-dd");
+                const isCovered = coveredDays.has(key);
+                return (
+                  <Tooltip key={key}>
+                    <TooltipTrigger asChild>
+                      <div
+                        className={cn(
+                          "h-6 w-6 rounded-sm border text-[9px] flex items-center justify-center font-medium cursor-default transition-colors",
+                          isCovered
+                            ? "bg-primary/20 border-primary/40 text-primary"
+                            : "bg-destructive/15 border-destructive/30 text-destructive"
+                        )}
+                      >
+                        {format(day, "d")}
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{format(day, "EEEE d MMMM", { locale: nl })}</p>
+                      <p className="text-xs">{isCovered ? "Kosten ingevoerd" : "Geen kosten ingevoerd"}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+            </div>
+            {/* Legend */}
+            <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
+              <div className="flex items-center gap-1.5">
+                <div className="h-3 w-3 rounded-sm bg-primary/20 border border-primary/40" />
+                Gedekt
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="h-3 w-3 rounded-sm bg-destructive/15 border border-destructive/30" />
+                Ontbrekend
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Cost entries list + add */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">META Kosten per Sector</CardTitle>
-              <CardDescription>Vul de advertentiekosten in per sector om de rendabiliteit te berekenen</CardDescription>
+              <CardTitle className="text-base">Kosteninvoeren</CardTitle>
+              <CardDescription>Voeg kosten toe per periode en sector</CardDescription>
             </div>
-            <Button onClick={handleSave} disabled={saveMutation.isPending} size="sm">
-              <Save className="mr-2 h-4 w-4" />
-              Opslaan
+            <Button onClick={() => setShowAddDialog(true)} size="sm">
+              <Plus className="mr-2 h-4 w-4" />
+              Kosten Toevoegen
             </Button>
           </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!adSpendEntries?.length ? (
+            <div className="flex min-h-[120px] items-center justify-center">
+              <p className="text-sm text-muted-foreground">Nog geen kosten ingevoerd voor deze periode.</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Periode</TableHead>
+                  <TableHead>Sector</TableHead>
+                  <TableHead className="text-right">Bedrag</TableHead>
+                  <TableHead>Notitie</TableHead>
+                  <TableHead className="w-16" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {adSpendEntries.map((e) => (
+                  <TableRow key={e.id}>
+                    <TableCell className="text-sm">
+                      {format(new Date(e.period_start), "dd MMM", { locale: nl })} – {format(new Date(e.period_end), "dd MMM yyyy", { locale: nl })}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs">{productLabels[e.product] || e.product}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">€{(e.spend_cents / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{e.notes || "—"}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0 text-destructive"
+                        onClick={() => deleteMutation.mutate(e.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ROI per sector */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Rendabiliteit per Sector</CardTitle>
+          <CardDescription>Geaggregeerde kosten en omzet per sector</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -238,10 +319,8 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
               <TableRow>
                 <TableHead>Sector</TableHead>
                 <TableHead className="text-right">Leads</TableHead>
-                <TableHead className="text-right">Bruto Omzet</TableHead>
-                <TableHead className="text-right">Credits</TableHead>
                 <TableHead className="text-right">Netto Omzet</TableHead>
-                <TableHead className="w-[160px] text-right">META Kosten</TableHead>
+                <TableHead className="text-right">META Kosten</TableHead>
                 <TableHead className="text-right">Winst</TableHead>
                 <TableHead className="text-right">ROAS</TableHead>
                 <TableHead className="text-right">CPL</TableHead>
@@ -251,7 +330,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
               {ALL_PRODUCTS.map((product) => {
                 const rev = revenueData?.[product] ?? { gross: 0, leads: 0, credits: 0 };
                 const net = rev.gross - rev.credits;
-                const spend = getSpendCents(product);
+                const spend = spendByProduct[product] ?? 0;
                 const profit = net - spend;
                 const roas = spend > 0 ? net / spend : 0;
                 const cpl = rev.leads > 0 ? spend / rev.leads : 0;
@@ -260,25 +339,8 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
                   <TableRow key={product}>
                     <TableCell className="font-medium">{productLabels[product]}</TableCell>
                     <TableCell className="text-right">{rev.leads}</TableCell>
-                    <TableCell className="text-right">€{(rev.gross / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-destructive">
-                      {rev.credits > 0 ? `-€${(rev.credits / 100).toFixed(2)}` : "€0,00"}
-                    </TableCell>
-                    <TableCell className="text-right font-medium">€{(net / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Euro className="h-3.5 w-3.5 text-muted-foreground" />
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          className="w-[110px] text-right h-8"
-                          value={spendInputs[product] ?? (spendMap.get(product) !== undefined ? (spendMap.get(product)! / 100).toFixed(2) : "")}
-                          placeholder="0.00"
-                          onChange={(e) => setSpendInputs((prev) => ({ ...prev, [product]: e.target.value }))}
-                        />
-                      </div>
-                    </TableCell>
+                    <TableCell className="text-right">€{(net / 100).toFixed(2)}</TableCell>
+                    <TableCell className="text-right">€{(spend / 100).toFixed(2)}</TableCell>
                     <TableCell className="text-right">
                       <span className={profit >= 0 ? "text-green-600 font-semibold" : "text-destructive font-semibold"}>
                         €{(profit / 100).toFixed(2)}
@@ -303,6 +365,160 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Add dialog */}
+      {showAddDialog && (
+        <AddCostDialog
+          onClose={() => setShowAddDialog(false)}
+          defaultStart={startDate}
+          defaultEnd={endDate}
+        />
+      )}
     </div>
+  );
+}
+
+function AddCostDialog({
+  onClose,
+  defaultStart,
+  defaultEnd,
+}: {
+  onClose: () => void;
+  defaultStart: Date;
+  defaultEnd: Date;
+}) {
+  const queryClient = useQueryClient();
+  const [entryStart, setEntryStart] = useState<Date>(defaultStart);
+  const [entryEnd, setEntryEnd] = useState<Date>(defaultEnd);
+  const [product, setProduct] = useState<string>(ALL_PRODUCTS[0]);
+  const [amount, setAmount] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const cents = Math.round(parseFloat(amount || "0") * 100);
+      if (cents <= 0) throw new Error("Bedrag moet groter zijn dan 0");
+      const { error } = await supabase.from("ad_spend").upsert(
+        {
+          platform: "meta",
+          product: product as any,
+          period_start: format(entryStart, "yyyy-MM-dd"),
+          period_end: format(entryEnd, "yyyy-MM-dd"),
+          spend_cents: cents,
+          notes: notes || null,
+        },
+        { onConflict: "platform,product,period_start,period_end" }
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["ad-spend-entries"] });
+      toast.success("Kosten opgeslagen");
+      onClose();
+    },
+    onError: (err: any) => toast.error(err.message || "Opslaan mislukt"),
+  });
+
+  return (
+    <Dialog open onOpenChange={() => onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>META Kosten Toevoegen</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          {/* Date range */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Van</label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-start text-left font-normal">
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {format(entryStart, "dd MMM yyyy", { locale: nl })}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={entryStart}
+                    onSelect={(d) => d && setEntryStart(d)}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                    locale={nl}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Tot</label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-start text-left font-normal">
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {format(entryEnd, "dd MMM yyyy", { locale: nl })}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={entryEnd}
+                    onSelect={(d) => d && setEntryEnd(d)}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                    locale={nl}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+
+          {/* Sector */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Sector</label>
+            <Select value={product} onValueChange={setProduct}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {ALL_PRODUCTS.map((p) => (
+                  <SelectItem key={p} value={p}>{productLabels[p]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Amount */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Bedrag (€)</label>
+            <div className="flex items-center gap-2">
+              <Euro className="h-4 w-4 text-muted-foreground" />
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Notitie (optioneel)</label>
+            <Input
+              placeholder="bv. Week 10 campagne X"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose}>Annuleren</Button>
+            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !amount}>
+              <Save className="mr-2 h-4 w-4" /> Opslaan
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
