@@ -359,6 +359,9 @@ export default function Dashboard() {
         </Card>
       </div>
 
+      {/* Lead Bron ROI */}
+      <LeadSourceROI start={start} end={end} />
+
       {/* Niet-verkochte leads */}
       <Card>
         <CardHeader>
