@@ -179,10 +179,10 @@ export default function Invoices() {
 
   const exportSummaryCSV = () => {
     if (!partnerInvoices?.length) return;
-    const header = "Partner,Email,Leads,Bruto,Crediteringen,Netto\n";
+    const header = "Partner,Email,Leads,Bruto,Crediteringen,Max Credit %,Credit Reserve,Netto\n";
     const rows = partnerInvoices
       .map((p) =>
-        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
+        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
       )
       .join("\n");
     downloadCSV(header + rows, `facturatie-overzicht-${format(periodStart, "yyyy-MM")}.csv`);
