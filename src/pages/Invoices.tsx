@@ -253,139 +253,152 @@ export default function Invoices() {
         </div>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid gap-4 md:grid-cols-5">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
-            <Receipt className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">€{(totalGross / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">{periodLabel}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Crediteringen</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">goedgekeurd</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Max Credit Reserve</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-orange-500">-€{(totalReserve / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">provisie</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Netto te Factureren</CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-primary">€{(totalNet / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">{partnerInvoices?.length ?? 0} partners</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Totaal Leads</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalLeads}</div>
-            <p className="text-xs text-muted-foreground">afgeleverd</p>
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs defaultValue="facturatie" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="facturatie">Facturatie</TabsTrigger>
+          <TabsTrigger value="meta-kosten">META Kosten & ROI</TabsTrigger>
+        </TabsList>
 
-      {/* Partner breakdown */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Per Partner</CardTitle>
-          <CardDescription>Klik op een partner voor details en lead-download</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex min-h-[200px] items-center justify-center">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
-          ) : !partnerInvoices?.length ? (
-            <div className="flex min-h-[200px] items-center justify-center">
-              <p className="text-sm text-muted-foreground">Geen facturatiegegevens voor {periodLabel}.</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Partner</TableHead>
-                  <TableHead className="text-right">Leads</TableHead>
-                  <TableHead className="text-right">Bruto</TableHead>
-                  <TableHead className="text-right">Credits</TableHead>
-                  <TableHead className="text-right">Max %</TableHead>
-                  <TableHead className="text-right">Reserve</TableHead>
-                  <TableHead className="text-right">Netto</TableHead>
-                  <TableHead className="w-32" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {partnerInvoices.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>
-                      <div>
-                        <span className="font-medium">{p.name}</span>
-                        {p.email && <p className="text-xs text-muted-foreground">{p.email}</p>}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">{p.leads.length}</TableCell>
-                    <TableCell className="text-right">€{(p.totalCents / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right">
-                      {p.creditCents > 0 ? (
-                        <span className="text-destructive">-€{(p.creditCents / 100).toFixed(2)}</span>
-                      ) : (
-                        <span className="text-muted-foreground">€0,00</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">{p.maxCreditPct}%</TableCell>
-                    <TableCell className="text-right">
-                      <span className="text-orange-500">-€{(p.maxCreditReserveCents / 100).toFixed(2)}</span>
-                    </TableCell>
-                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetailPartner(p)}>
-                          <Eye className="h-3.5 w-3.5" /> Details
-                        </Button>
-                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => exportPartnerLeadsCSV(p)}>
-                          <Download className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+        <TabsContent value="facturatie" className="space-y-4">
+          {/* Summary cards */}
+          <div className="grid gap-4 md:grid-cols-5">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
+                <Receipt className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">€{(totalGross / 100).toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">{periodLabel}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Crediteringen</CardTitle>
+                <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">goedgekeurd</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Max Credit Reserve</CardTitle>
+                <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-orange-500">-€{(totalReserve / 100).toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">provisie</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Netto te Factureren</CardTitle>
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-primary">€{(totalNet / 100).toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">{partnerInvoices?.length ?? 0} partners</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Totaal Leads</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{totalLeads}</div>
+                <p className="text-xs text-muted-foreground">afgeleverd</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Partner breakdown */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Per Partner</CardTitle>
+              <CardDescription>Klik op een partner voor details en lead-download</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              {isLoading ? (
+                <div className="flex min-h-[200px] items-center justify-center">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                </div>
+              ) : !partnerInvoices?.length ? (
+                <div className="flex min-h-[200px] items-center justify-center">
+                  <p className="text-sm text-muted-foreground">Geen facturatiegegevens voor {periodLabel}.</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Partner</TableHead>
+                      <TableHead className="text-right">Leads</TableHead>
+                      <TableHead className="text-right">Bruto</TableHead>
+                      <TableHead className="text-right">Credits</TableHead>
+                      <TableHead className="text-right">Max %</TableHead>
+                      <TableHead className="text-right">Reserve</TableHead>
+                      <TableHead className="text-right">Netto</TableHead>
+                      <TableHead className="w-32" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {partnerInvoices.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell>
+                          <div>
+                            <span className="font-medium">{p.name}</span>
+                            {p.email && <p className="text-xs text-muted-foreground">{p.email}</p>}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">{p.leads.length}</TableCell>
+                        <TableCell className="text-right">€{(p.totalCents / 100).toFixed(2)}</TableCell>
+                        <TableCell className="text-right">
+                          {p.creditCents > 0 ? (
+                            <span className="text-destructive">-€{(p.creditCents / 100).toFixed(2)}</span>
+                          ) : (
+                            <span className="text-muted-foreground">€0,00</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right text-muted-foreground">{p.maxCreditPct}%</TableCell>
+                        <TableCell className="text-right">
+                          <span className="text-orange-500">-€{(p.maxCreditReserveCents / 100).toFixed(2)}</span>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetailPartner(p)}>
+                              <Eye className="h-3.5 w-3.5" /> Details
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => exportPartnerLeadsCSV(p)}>
+                              <Download className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Detail dialog */}
+          {detailPartner && (
+            <PartnerInvoiceDetail
+              partner={detailPartner}
+              periodLabel={periodLabel}
+              periodStart={startDate}
+              onClose={() => setDetailPartner(null)}
+              onDownload={() => exportPartnerLeadsCSV(detailPartner)}
+            />
           )}
-        </CardContent>
-      </Card>
+        </TabsContent>
 
-      {/* Detail dialog */}
-      {detailPartner && (
-        <PartnerInvoiceDetail
-          partner={detailPartner}
-          periodLabel={periodLabel}
-          periodStart={startDate}
-          onClose={() => setDetailPartner(null)}
-          onDownload={() => exportPartnerLeadsCSV(detailPartner)}
-        />
-      )}
+        <TabsContent value="meta-kosten">
+          <MetaAdSpend startDate={startDate} endDate={endDate} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
