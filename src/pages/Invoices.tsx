@@ -298,9 +298,10 @@ export default function Invoices() {
                   <TableHead>Partner</TableHead>
                   <TableHead className="text-right">Leads</TableHead>
                   <TableHead className="text-right">Bruto</TableHead>
-                  <TableHead className="text-right">Crediteringen</TableHead>
+                  <TableHead className="text-right">Credits</TableHead>
+                  <TableHead className="text-right">Max %</TableHead>
+                  <TableHead className="text-right">Reserve</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
-                  <TableHead className="text-right">Gem./lead</TableHead>
                   <TableHead className="w-32" />
                 </TableRow>
               </TableHeader>
