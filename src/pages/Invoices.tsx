@@ -197,7 +197,7 @@ export default function Invoices() {
         `"${format(new Date(l.created_at), "dd-MM-yyyy")}","${l.lead_name}","${l.lead_email || ""}","${l.lead_phone || ""}","${l.lead_postcode}","${productLabels[l.lead_product] || l.lead_product}",${(l.price_cents / 100).toFixed(2)},${creditedIds.has(l.distribution_id) ? "Ja" : "Nee"}`
       )
       .join("\n");
-    downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(periodStart, "yyyy-MM")}.csv`);
+    downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(startDate, "yyyy-MM-dd")}.csv`);
   };
 
   return (
