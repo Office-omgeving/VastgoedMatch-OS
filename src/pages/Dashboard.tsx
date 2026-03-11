@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers, AlertTriangle } from "lucide-react";
+import LeadSourceROI from "@/components/dashboard/LeadSourceROI";
 import { startOfDay, startOfWeek, startOfMonth, startOfQuarter, startOfYear, endOfDay, endOfMonth, subDays, subMonths, subWeeks, subQuarters, subYears } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -357,6 +358,9 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Lead Bron ROI */}
+      <LeadSourceROI start={start} end={end} />
 
       {/* Niet-verkochte leads */}
       <Card>
