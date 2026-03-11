@@ -70,17 +70,30 @@ export default function Invoices() {
     queryKey: ["invoices-full", periodOffset],
     queryFn: async () => {
       // Fetch distributions with leads for period
-      const { data: distributions, error } = await supabase
-        .from("distributions")
-        .select(`
-          id, partner_id, price_cents, delivery_status, delivered_at, created_at,
-          partners:partner_id (id, name, contact_email),
-          leads:lead_id (name, email, phone, postcode, product)
-        `)
-        .gte("created_at", periodStart.toISOString())
-        .lte("created_at", periodEnd.toISOString())
-        .eq("delivery_status", "delivered");
-      if (error) throw error;
+      const [distResult, ppResult] = await Promise.all([
+        supabase
+          .from("distributions")
+          .select(`
+            id, partner_id, price_cents, delivery_status, delivered_at, created_at,
+            partners:partner_id (id, name, contact_email),
+            leads:lead_id (name, email, phone, postcode, product)
+          `)
+          .gte("created_at", periodStart.toISOString())
+          .lte("created_at", periodEnd.toISOString())
+          .eq("delivery_status", "delivered"),
+        supabase
+          .from("partner_products")
+          .select("partner_id, max_credit_percentage"),
+      ]);
+      if (distResult.error) throw distResult.error;
+      const distributions = distResult.data;
+
+      // Build max credit % map per partner (highest across products)
+      const maxCreditMap = new Map<string, number>();
+      (ppResult.data ?? []).forEach((pp) => {
+        const cur = maxCreditMap.get(pp.partner_id) ?? 0;
+        if (pp.max_credit_percentage > cur) maxCreditMap.set(pp.partner_id, pp.max_credit_percentage);
+      });
 
       // Fetch approved credits for the period's distributions
       const distIds = distributions?.map((d) => d.id) ?? [];
