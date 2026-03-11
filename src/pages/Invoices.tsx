@@ -224,7 +224,7 @@ export default function Invoices() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
@@ -243,6 +243,16 @@ export default function Invoices() {
           <CardContent>
             <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
             <p className="text-xs text-muted-foreground">goedgekeurd</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Max Credit Reserve</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-orange-500">-€{(totalReserve / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">provisie</p>
           </CardContent>
         </Card>
         <Card>
