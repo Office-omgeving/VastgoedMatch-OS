@@ -62,14 +62,13 @@ interface CreditInfo {
 }
 
 export default function Invoices() {
-  const [periodOffset, setPeriodOffset] = useState(0);
+  const [startDate, setStartDate] = useState<Date>(startOfMonth(new Date()));
+  const [endDate, setEndDate] = useState<Date>(endOfMonth(new Date()));
   const [detailPartner, setDetailPartner] = useState<PartnerInvoiceData | null>(null);
-  const periodStart = startOfMonth(subMonths(new Date(), periodOffset));
-  const periodEnd = endOfMonth(periodStart);
-  const periodLabel = format(periodStart, "MMMM yyyy", { locale: nl });
+  const periodLabel = `${format(startDate, "dd MMM yyyy", { locale: nl })} – ${format(endDate, "dd MMM yyyy", { locale: nl })}`;
 
   const { data: partnerInvoices, isLoading } = useQuery({
-    queryKey: ["invoices-full", periodOffset],
+    queryKey: ["invoices-full", startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       // Fetch distributions with leads for period
       const [distResult, ppResult] = await Promise.all([
