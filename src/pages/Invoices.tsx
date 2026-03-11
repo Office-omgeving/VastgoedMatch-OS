@@ -3,13 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, Receipt, FileText, Eye, CreditCard, AlertTriangle } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Download, Receipt, FileText, Eye, CreditCard, AlertTriangle, CalendarIcon } from "lucide-react";
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { nl } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -60,14 +62,13 @@ interface CreditInfo {
 }
 
 export default function Invoices() {
-  const [periodOffset, setPeriodOffset] = useState(0);
+  const [startDate, setStartDate] = useState<Date>(startOfMonth(new Date()));
+  const [endDate, setEndDate] = useState<Date>(endOfMonth(new Date()));
   const [detailPartner, setDetailPartner] = useState<PartnerInvoiceData | null>(null);
-  const periodStart = startOfMonth(subMonths(new Date(), periodOffset));
-  const periodEnd = endOfMonth(periodStart);
-  const periodLabel = format(periodStart, "MMMM yyyy", { locale: nl });
+  const periodLabel = `${format(startDate, "dd MMM yyyy", { locale: nl })} – ${format(endDate, "dd MMM yyyy", { locale: nl })}`;
 
   const { data: partnerInvoices, isLoading } = useQuery({
-    queryKey: ["invoices-full", periodOffset],
+    queryKey: ["invoices-full", startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       // Fetch distributions with leads for period
       const [distResult, ppResult] = await Promise.all([
@@ -78,8 +79,8 @@ export default function Invoices() {
             partners:partner_id (id, name, contact_email),
             leads:lead_id (name, email, phone, postcode, product)
           `)
-          .gte("created_at", periodStart.toISOString())
-          .lte("created_at", periodEnd.toISOString())
+          .gte("created_at", startDate.toISOString())
+          .lte("created_at", endDate.toISOString())
           .eq("delivery_status", "delivered"),
         supabase
           .from("partner_products")
@@ -185,7 +186,7 @@ export default function Invoices() {
         `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
       )
       .join("\n");
-    downloadCSV(header + rows, `facturatie-overzicht-${format(periodStart, "yyyy-MM")}.csv`);
+    downloadCSV(header + rows, `facturatie-overzicht-${format(startDate, "yyyy-MM-dd")}-${format(endDate, "yyyy-MM-dd")}.csv`);
   };
 
   const exportPartnerLeadsCSV = (p: PartnerInvoiceData) => {
@@ -196,7 +197,7 @@ export default function Invoices() {
         `"${format(new Date(l.created_at), "dd-MM-yyyy")}","${l.lead_name}","${l.lead_email || ""}","${l.lead_phone || ""}","${l.lead_postcode}","${productLabels[l.lead_product] || l.lead_product}",${(l.price_cents / 100).toFixed(2)},${creditedIds.has(l.distribution_id) ? "Ja" : "Nee"}`
       )
       .join("\n");
-    downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(periodStart, "yyyy-MM")}.csv`);
+    downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(startDate, "yyyy-MM-dd")}.csv`);
   };
 
   return (
@@ -206,19 +207,46 @@ export default function Invoices() {
           <h1 className="text-2xl font-bold tracking-tight">Facturatie</h1>
           <p className="text-muted-foreground">Factuuroverzichten per partner met lead-details en crediteringen</p>
         </div>
-        <div className="flex gap-2">
-          <Select value={String(periodOffset)} onValueChange={(v) => setPeriodOffset(Number(v))}>
-            <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
-                <SelectItem key={i} value={String(i)}>
-                  {format(startOfMonth(subMonths(new Date(), i)), "MMMM yyyy", { locale: nl })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn("w-[160px] justify-start text-left font-normal", !startDate && "text-muted-foreground")}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {format(startDate, "dd MMM yyyy", { locale: nl })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={startDate}
+                onSelect={(d) => d && setStartDate(d)}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+                locale={nl}
+              />
+            </PopoverContent>
+          </Popover>
+          <span className="text-sm text-muted-foreground">t/m</span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn("w-[160px] justify-start text-left font-normal", !endDate && "text-muted-foreground")}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {format(endDate, "dd MMM yyyy", { locale: nl })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={endDate}
+                onSelect={(d) => d && setEndDate(d)}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+                locale={nl}
+              />
+            </PopoverContent>
+          </Popover>
           <Button variant="outline" onClick={exportSummaryCSV} disabled={!partnerInvoices?.length}>
-            <Download className="mr-2 h-4 w-4" /> Overzicht CSV
+            <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
         </div>
       </div>
@@ -351,7 +379,7 @@ export default function Invoices() {
         <PartnerInvoiceDetail
           partner={detailPartner}
           periodLabel={periodLabel}
-          periodStart={periodStart}
+          periodStart={startDate}
           onClose={() => setDetailPartner(null)}
           onDownload={() => exportPartnerLeadsCSV(detailPartner)}
         />
