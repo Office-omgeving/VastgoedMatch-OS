@@ -79,8 +79,8 @@ export default function Invoices() {
             partners:partner_id (id, name, contact_email),
             leads:lead_id (name, email, phone, postcode, product)
           `)
-          .gte("created_at", periodStart.toISOString())
-          .lte("created_at", periodEnd.toISOString())
+          .gte("created_at", startDate.toISOString())
+          .lte("created_at", endDate.toISOString())
           .eq("delivery_status", "delivered"),
         supabase
           .from("partner_products")
