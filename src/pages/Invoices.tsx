@@ -248,7 +248,6 @@ export default function Invoices() {
           <Button variant="outline" onClick={exportSummaryCSV} disabled={!partnerInvoices?.length}>
             <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
-          </Button>
         </div>
       </div>
 
