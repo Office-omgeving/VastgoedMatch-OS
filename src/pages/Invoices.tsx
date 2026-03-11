@@ -35,6 +35,8 @@ interface PartnerInvoiceData {
   approvedCredits: CreditInfo[];
   totalCents: number;
   creditCents: number;
+  maxCreditPct: number;
+  maxCreditReserveCents: number;
   netCents: number;
 }
 
@@ -68,17 +70,30 @@ export default function Invoices() {
     queryKey: ["invoices-full", periodOffset],
     queryFn: async () => {
       // Fetch distributions with leads for period
-      const { data: distributions, error } = await supabase
-        .from("distributions")
-        .select(`
-          id, partner_id, price_cents, delivery_status, delivered_at, created_at,
-          partners:partner_id (id, name, contact_email),
-          leads:lead_id (name, email, phone, postcode, product)
-        `)
-        .gte("created_at", periodStart.toISOString())
-        .lte("created_at", periodEnd.toISOString())
-        .eq("delivery_status", "delivered");
-      if (error) throw error;
+      const [distResult, ppResult] = await Promise.all([
+        supabase
+          .from("distributions")
+          .select(`
+            id, partner_id, price_cents, delivery_status, delivered_at, created_at,
+            partners:partner_id (id, name, contact_email),
+            leads:lead_id (name, email, phone, postcode, product)
+          `)
+          .gte("created_at", periodStart.toISOString())
+          .lte("created_at", periodEnd.toISOString())
+          .eq("delivery_status", "delivered"),
+        supabase
+          .from("partner_products")
+          .select("partner_id, max_credit_percentage"),
+      ]);
+      if (distResult.error) throw distResult.error;
+      const distributions = distResult.data;
+
+      // Build max credit % map per partner (highest across products)
+      const maxCreditMap = new Map<string, number>();
+      (ppResult.data ?? []).forEach((pp) => {
+        const cur = maxCreditMap.get(pp.partner_id) ?? 0;
+        if (pp.max_credit_percentage > cur) maxCreditMap.set(pp.partner_id, pp.max_credit_percentage);
+      });
 
       // Fetch approved credits for the period's distributions
       const distIds = distributions?.map((d) => d.id) ?? [];
@@ -111,6 +126,8 @@ export default function Invoices() {
             approvedCredits: [],
             totalCents: 0,
             creditCents: 0,
+            maxCreditPct: maxCreditMap.get(d.partner_id) ?? 15,
+            maxCreditReserveCents: 0,
             netCents: 0,
           });
         }
@@ -142,9 +159,12 @@ export default function Invoices() {
         }
       });
 
-      // Calculate net
+      // Calculate max credit reserve and net
       grouped.forEach((v) => {
-        v.netCents = v.totalCents - v.creditCents;
+        v.maxCreditReserveCents = Math.round(v.totalCents * v.maxCreditPct / 100);
+        // Approved credits count toward the reserve, so deduct the higher of the two
+        const effectiveDeduction = Math.max(v.creditCents, v.maxCreditReserveCents);
+        v.netCents = v.totalCents - effectiveDeduction;
       });
 
       return Array.from(grouped.values()).sort((a, b) => b.netCents - a.netCents);
@@ -153,15 +173,16 @@ export default function Invoices() {
 
   const totalGross = partnerInvoices?.reduce((s, p) => s + p.totalCents, 0) ?? 0;
   const totalCredits = partnerInvoices?.reduce((s, p) => s + p.creditCents, 0) ?? 0;
-  const totalNet = totalGross - totalCredits;
+  const totalReserve = partnerInvoices?.reduce((s, p) => s + p.maxCreditReserveCents, 0) ?? 0;
+  const totalNet = partnerInvoices?.reduce((s, p) => s + p.netCents, 0) ?? 0;
   const totalLeads = partnerInvoices?.reduce((s, p) => s + p.leads.length, 0) ?? 0;
 
   const exportSummaryCSV = () => {
     if (!partnerInvoices?.length) return;
-    const header = "Partner,Email,Leads,Bruto,Crediteringen,Netto\n";
+    const header = "Partner,Email,Leads,Bruto,Crediteringen,Max Credit %,Credit Reserve,Netto\n";
     const rows = partnerInvoices
       .map((p) =>
-        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
+        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
       )
       .join("\n");
     downloadCSV(header + rows, `facturatie-overzicht-${format(periodStart, "yyyy-MM")}.csv`);
@@ -203,7 +224,7 @@ export default function Invoices() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
@@ -222,6 +243,16 @@ export default function Invoices() {
           <CardContent>
             <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
             <p className="text-xs text-muted-foreground">goedgekeurd</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Max Credit Reserve</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-orange-500">-€{(totalReserve / 100).toFixed(2)}</div>
+            <p className="text-xs text-muted-foreground">provisie</p>
           </CardContent>
         </Card>
         <Card>
@@ -267,9 +298,10 @@ export default function Invoices() {
                   <TableHead>Partner</TableHead>
                   <TableHead className="text-right">Leads</TableHead>
                   <TableHead className="text-right">Bruto</TableHead>
-                  <TableHead className="text-right">Crediteringen</TableHead>
+                  <TableHead className="text-right">Credits</TableHead>
+                  <TableHead className="text-right">Max %</TableHead>
+                  <TableHead className="text-right">Reserve</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
-                  <TableHead className="text-right">Gem./lead</TableHead>
                   <TableHead className="w-32" />
                 </TableRow>
               </TableHeader>
@@ -291,10 +323,11 @@ export default function Invoices() {
                         <span className="text-muted-foreground">€0,00</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      €{(p.netCents / p.leads.length / 100).toFixed(2)}
+                    <TableCell className="text-right text-muted-foreground">{p.maxCreditPct}%</TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-orange-500">-€{(p.maxCreditReserveCents / 100).toFixed(2)}</span>
                     </TableCell>
+                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetailPartner(p)}>
@@ -355,7 +388,7 @@ function PartnerInvoiceDetail({
         <div className="space-y-6">
           {/* Invoice summary */}
           <Card className="bg-muted/30">
-            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-5">
               <div>
                 <p className="text-xs text-muted-foreground">Periode</p>
                 <p className="font-medium capitalize">{periodLabel}</p>
@@ -372,6 +405,12 @@ function PartnerInvoiceDetail({
                 <p className="text-xs text-muted-foreground">Crediteringen</p>
                 <p className="font-medium text-destructive">
                   {partner.creditCents > 0 ? `-€${(partner.creditCents / 100).toFixed(2)}` : "€0,00"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Max Credit ({partner.maxCreditPct}%)</p>
+                <p className="font-medium text-orange-500">
+                  -€{(partner.maxCreditReserveCents / 100).toFixed(2)}
                 </p>
               </div>
             </CardContent>
