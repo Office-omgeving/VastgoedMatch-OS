@@ -159,9 +159,12 @@ export default function Invoices() {
         }
       });
 
-      // Calculate net
+      // Calculate max credit reserve and net
       grouped.forEach((v) => {
-        v.netCents = v.totalCents - v.creditCents;
+        v.maxCreditReserveCents = Math.round(v.totalCents * v.maxCreditPct / 100);
+        // Approved credits count toward the reserve, so deduct the higher of the two
+        const effectiveDeduction = Math.max(v.creditCents, v.maxCreditReserveCents);
+        v.netCents = v.totalCents - effectiveDeduction;
       });
 
       return Array.from(grouped.values()).sort((a, b) => b.netCents - a.netCents);
