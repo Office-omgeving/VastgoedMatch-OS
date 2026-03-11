@@ -323,10 +323,11 @@ export default function Invoices() {
                         <span className="text-muted-foreground">€0,00</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      €{(p.netCents / p.leads.length / 100).toFixed(2)}
+                    <TableCell className="text-right text-muted-foreground">{p.maxCreditPct}%</TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-orange-500">-€{(p.maxCreditReserveCents / 100).toFixed(2)}</span>
                     </TableCell>
+                    <TableCell className="text-right font-semibold">€{(p.netCents / 100).toFixed(2)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetailPartner(p)}>
