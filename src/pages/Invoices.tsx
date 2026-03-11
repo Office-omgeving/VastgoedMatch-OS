@@ -35,6 +35,8 @@ interface PartnerInvoiceData {
   approvedCredits: CreditInfo[];
   totalCents: number;
   creditCents: number;
+  maxCreditPct: number;
+  maxCreditReserveCents: number;
   netCents: number;
 }
 
