@@ -148,7 +148,10 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
   const totalNet = totalGross - totalCredits;
   const totalProfit = totalNet - totalSpend;
   const totalLeads = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.leads ?? 0), 0);
-  const gapCount = viewDays.filter((d) => !coveredDays.has(format(d, "yyyy-MM-dd"))).length;
+  const totalGapDays = ALL_PRODUCTS.reduce((s, p) => {
+    const covered = coveredDaysByProduct[p] ?? new Set();
+    return s + viewDays.filter((d) => !covered.has(format(d, "yyyy-MM-dd"))).length;
+  }, 0);
 
   return (
     <div className="space-y-6">
