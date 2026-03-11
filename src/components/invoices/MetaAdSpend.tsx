@@ -122,21 +122,24 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
     return map;
   }, [adSpendEntries]);
 
-  // Gap detection: check which days in the view range are NOT covered by any entry
+  // Gap detection per sector
   const viewDays = useMemo(() => {
     if (differenceInDays(endDate, startDate) > 366) return [];
     return eachDayOfInterval({ start: startOfDay(startDate), end: startOfDay(endDate) });
   }, [startDate, endDate]);
 
-  const coveredDays = useMemo(() => {
-    const covered = new Set<string>();
+  const coveredDaysByProduct = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    ALL_PRODUCTS.forEach((p) => map[p] = new Set());
     adSpendEntries?.forEach((e) => {
+      if (!map[e.product]) map[e.product] = new Set();
       const entryStart = startOfDay(new Date(e.period_start));
       const entryEnd = startOfDay(new Date(e.period_end));
-      const days = eachDayOfInterval({ start: entryStart, end: entryEnd });
-      days.forEach((d) => covered.add(format(d, "yyyy-MM-dd")));
+      eachDayOfInterval({ start: entryStart, end: entryEnd }).forEach((d) =>
+        map[e.product].add(format(d, "yyyy-MM-dd"))
+      );
     });
-    return covered;
+    return map;
   }, [adSpendEntries]);
 
   const totalSpend = ALL_PRODUCTS.reduce((s, p) => s + (spendByProduct[p] ?? 0), 0);
@@ -145,7 +148,10 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
   const totalNet = totalGross - totalCredits;
   const totalProfit = totalNet - totalSpend;
   const totalLeads = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.leads ?? 0), 0);
-  const gapCount = viewDays.filter((d) => !coveredDays.has(format(d, "yyyy-MM-dd"))).length;
+  const totalGapDays = ALL_PRODUCTS.reduce((s, p) => {
+    const covered = coveredDaysByProduct[p] ?? new Set();
+    return s + viewDays.filter((d) => !covered.has(format(d, "yyyy-MM-dd"))).length;
+  }, 0);
 
   return (
     <div className="space-y-6">
@@ -191,50 +197,63 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         </Card>
       </div>
 
-      {/* Timeline gap detection */}
+      {/* Timeline gap detection per sector */}
       {viewDays.length > 0 && viewDays.length <= 92 && (
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-base">Kosten Dekking</CardTitle>
-                <CardDescription>
-                  {gapCount === 0
-                    ? "✅ Alle dagen zijn gedekt"
-                    : `⚠️ ${gapCount} dag${gapCount !== 1 ? "en" : ""} zonder kosteninvoer`}
-                </CardDescription>
-              </div>
-            </div>
+            <CardTitle className="text-base">Kosten Dekking per Sector</CardTitle>
+            <CardDescription>
+              {totalGapDays === 0
+                ? "✅ Alle sectoren zijn volledig gedekt"
+                : `⚠️ ${totalGapDays} ontbrekende dag-sector combinatie${totalGapDays !== 1 ? "s" : ""}`}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-[3px]">
-              {viewDays.map((day) => {
-                const key = format(day, "yyyy-MM-dd");
-                const isCovered = coveredDays.has(key);
-                return (
-                  <Tooltip key={key}>
-                    <TooltipTrigger asChild>
-                      <div
-                        className={cn(
-                          "h-6 w-6 rounded-sm border text-[9px] flex items-center justify-center font-medium cursor-default transition-colors",
-                          isCovered
-                            ? "bg-primary/20 border-primary/40 text-primary"
-                            : "bg-destructive/15 border-destructive/30 text-destructive"
-                        )}
-                      >
-                        {format(day, "d")}
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{format(day, "EEEE d MMMM", { locale: nl })}</p>
-                      <p className="text-xs">{isCovered ? "Kosten ingevoerd" : "Geen kosten ingevoerd"}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              })}
-            </div>
+          <CardContent className="space-y-4">
+            {ALL_PRODUCTS.map((product) => {
+              const covered = coveredDaysByProduct[product] ?? new Set<string>();
+              const gaps = viewDays.filter((d) => !covered.has(format(d, "yyyy-MM-dd"))).length;
+              return (
+                <div key={product}>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-sm font-medium">{productLabels[product]}</span>
+                    {gaps === 0 ? (
+                      <span className="text-xs text-primary">✅ Volledig</span>
+                    ) : (
+                      <span className="text-xs text-destructive">⚠️ {gaps} dag{gaps !== 1 ? "en" : ""} ontbreekt</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-[3px]">
+                    {viewDays.map((day) => {
+                      const key = format(day, "yyyy-MM-dd");
+                      const isCovered = covered.has(key);
+                      return (
+                        <Tooltip key={key}>
+                          <TooltipTrigger asChild>
+                            <div
+                              className={cn(
+                                "h-5 w-5 rounded-sm border text-[8px] flex items-center justify-center font-medium cursor-default",
+                                isCovered
+                                  ? "bg-primary/20 border-primary/40 text-primary"
+                                  : "bg-destructive/15 border-destructive/30 text-destructive"
+                              )}
+                            >
+                              {format(day, "d")}
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p className="font-medium">{productLabels[product]}</p>
+                            <p className="text-xs">{format(day, "EEEE d MMMM", { locale: nl })}</p>
+                            <p className="text-xs">{isCovered ? "Kosten ingevoerd" : "Geen kosten ingevoerd"}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
             {/* Legend */}
-            <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
+            <div className="flex gap-4 text-xs text-muted-foreground pt-2 border-t">
               <div className="flex items-center gap-1.5">
                 <div className="h-3 w-3 rounded-sm bg-primary/20 border border-primary/40" />
                 Gedekt
