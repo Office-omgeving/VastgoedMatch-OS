@@ -173,7 +173,8 @@ export default function Invoices() {
 
   const totalGross = partnerInvoices?.reduce((s, p) => s + p.totalCents, 0) ?? 0;
   const totalCredits = partnerInvoices?.reduce((s, p) => s + p.creditCents, 0) ?? 0;
-  const totalNet = totalGross - totalCredits;
+  const totalReserve = partnerInvoices?.reduce((s, p) => s + p.maxCreditReserveCents, 0) ?? 0;
+  const totalNet = partnerInvoices?.reduce((s, p) => s + p.netCents, 0) ?? 0;
   const totalLeads = partnerInvoices?.reduce((s, p) => s + p.leads.length, 0) ?? 0;
 
   const exportSummaryCSV = () => {
