@@ -44,6 +44,42 @@ export type Database = {
         }
         Relationships: []
       }
+      ad_spend: {
+        Row: {
+          created_at: string
+          id: string
+          notes: string | null
+          period_end: string
+          period_start: string
+          platform: string
+          product: Database["public"]["Enums"]["product_type"]
+          spend_cents: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          period_end: string
+          period_start: string
+          platform?: string
+          product: Database["public"]["Enums"]["product_type"]
+          spend_cents?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          period_end?: string
+          period_start?: string
+          platform?: string
+          product?: Database["public"]["Enums"]["product_type"]
+          spend_cents?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       contracts: {
         Row: {
           created_at: string
