@@ -122,21 +122,24 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
     return map;
   }, [adSpendEntries]);
 
-  // Gap detection: check which days in the view range are NOT covered by any entry
+  // Gap detection per sector
   const viewDays = useMemo(() => {
     if (differenceInDays(endDate, startDate) > 366) return [];
     return eachDayOfInterval({ start: startOfDay(startDate), end: startOfDay(endDate) });
   }, [startDate, endDate]);
 
-  const coveredDays = useMemo(() => {
-    const covered = new Set<string>();
+  const coveredDaysByProduct = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    ALL_PRODUCTS.forEach((p) => map[p] = new Set());
     adSpendEntries?.forEach((e) => {
+      if (!map[e.product]) map[e.product] = new Set();
       const entryStart = startOfDay(new Date(e.period_start));
       const entryEnd = startOfDay(new Date(e.period_end));
-      const days = eachDayOfInterval({ start: entryStart, end: entryEnd });
-      days.forEach((d) => covered.add(format(d, "yyyy-MM-dd")));
+      eachDayOfInterval({ start: entryStart, end: entryEnd }).forEach((d) =>
+        map[e.product].add(format(d, "yyyy-MM-dd"))
+      );
     });
-    return covered;
+    return map;
   }, [adSpendEntries]);
 
   const totalSpend = ALL_PRODUCTS.reduce((s, p) => s + (spendByProduct[p] ?? 0), 0);
