@@ -186,7 +186,7 @@ export default function Invoices() {
         `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
       )
       .join("\n");
-    downloadCSV(header + rows, `facturatie-overzicht-${format(periodStart, "yyyy-MM")}.csv`);
+    downloadCSV(header + rows, `facturatie-overzicht-${format(startDate, "yyyy-MM-dd")}-${format(endDate, "yyyy-MM-dd")}.csv`);
   };
 
   const exportPartnerLeadsCSV = (p: PartnerInvoiceData) => {
