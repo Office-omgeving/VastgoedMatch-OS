@@ -5,7 +5,13 @@ import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
-import { PartnerForm, type PartnerFormValues } from "./PartnerForm";
+import { PartnerForm } from "./PartnerForm";
+import {
+  emptyPartnerContact,
+  getPrimaryPartnerContact,
+  replacePartnerContacts,
+} from "./partnerContactUtils";
+import type { PartnerFormValues } from "./partnerFormSchema";
 
 export function AddPartnerDialog() {
   const [open, setOpen] = useState(false);
@@ -13,14 +19,17 @@ export function AddPartnerDialog() {
 
   const mutation = useMutation({
     mutationFn: async (values: PartnerFormValues) => {
-      const { error } = await supabase.from("partners").insert({
+      const primaryContact = getPrimaryPartnerContact(values.contacts);
+      const { data, error } = await supabase.from("partners").insert({
         name: values.name,
-        contact_name: values.contact_name || null,
-        contact_email: values.contact_email || null,
-        contact_phone: values.contact_phone || null,
+        contact_name: primaryContact?.name || null,
+        contact_email: primaryContact?.email || null,
+        contact_phone: primaryContact?.phone || null,
         notes: values.notes || null,
-      });
+      }).select("id").single();
       if (error) throw error;
+
+      await replacePartnerContacts(data.id, values.contacts);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["partners"] });
@@ -34,10 +43,8 @@ export function AddPartnerDialog() {
 
   const defaultValues: PartnerFormValues = {
     name: "",
-    contact_name: "",
-    contact_email: "",
-    contact_phone: "",
     notes: "",
+    contacts: [emptyPartnerContact()],
   };
 
   return (
@@ -48,7 +55,7 @@ export function AddPartnerDialog() {
           Partner Toevoegen
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Nieuwe Partner</DialogTitle>
         </DialogHeader>

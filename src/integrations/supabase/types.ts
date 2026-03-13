@@ -206,6 +206,7 @@ export type Database = {
           distribution_id: string
           error_message: string | null
           id: string
+          response_body: string | null
           status: string
           status_code: number | null
           target_url: string | null
@@ -216,6 +217,7 @@ export type Database = {
           distribution_id: string
           error_message?: string | null
           id?: string
+          response_body?: string | null
           status: string
           status_code?: number | null
           target_url?: string | null
@@ -226,6 +228,7 @@ export type Database = {
           distribution_id?: string
           error_message?: string | null
           id?: string
+          response_body?: string | null
           status?: string
           status_code?: number | null
           target_url?: string | null
@@ -326,6 +329,138 @@ export type Database = {
           },
         ]
       }
+      lead_source_forward_logs: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          lead_id: string
+          lead_source_id: string
+          response_body: string | null
+          status: string
+          status_code: number | null
+          target_url: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          lead_id: string
+          lead_source_id: string
+          response_body?: string | null
+          status: string
+          status_code?: number | null
+          target_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          lead_id?: string
+          lead_source_id?: string
+          response_body?: string | null
+          status?: string
+          status_code?: number | null
+          target_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_source_forward_logs_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_source_forward_logs_lead_source_id_fkey"
+            columns: ["lead_source_id"]
+            isOneToOne: false
+            referencedRelation: "lead_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_sources: {
+        Row: {
+          api_key: string
+          capture_raw_payload: boolean
+          created_at: string
+          default_campaign_source: string | null
+          default_consent_source: string | null
+          default_consent_text: string | null
+          default_max_distributions: number
+          default_product: Database["public"]["Enums"]["product_type"] | null
+          extra_config: Json
+          forward_auth_header: string | null
+          forward_auth_token: string | null
+          forward_include_raw_payload: boolean
+          forward_include_tracking: boolean
+          forward_lead_enabled: boolean
+          forward_webhook_url: string | null
+          id: string
+          ingest_key: string
+          is_active: boolean
+          lead_cost_cents: number
+          name: string
+          notes: string | null
+          platform: string
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          api_key?: string
+          capture_raw_payload?: boolean
+          created_at?: string
+          default_campaign_source?: string | null
+          default_consent_source?: string | null
+          default_consent_text?: string | null
+          default_max_distributions?: number
+          default_product?: Database["public"]["Enums"]["product_type"] | null
+          extra_config?: Json
+          forward_auth_header?: string | null
+          forward_auth_token?: string | null
+          forward_include_raw_payload?: boolean
+          forward_include_tracking?: boolean
+          forward_lead_enabled?: boolean
+          forward_webhook_url?: string | null
+          id?: string
+          ingest_key?: string
+          is_active?: boolean
+          lead_cost_cents?: number
+          name: string
+          notes?: string | null
+          platform?: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          api_key?: string
+          capture_raw_payload?: boolean
+          created_at?: string
+          default_campaign_source?: string | null
+          default_consent_source?: string | null
+          default_consent_text?: string | null
+          default_max_distributions?: number
+          default_product?: Database["public"]["Enums"]["product_type"] | null
+          extra_config?: Json
+          forward_auth_header?: string | null
+          forward_auth_token?: string | null
+          forward_include_raw_payload?: boolean
+          forward_include_tracking?: boolean
+          forward_lead_enabled?: boolean
+          forward_webhook_url?: string | null
+          id?: string
+          ingest_key?: string
+          is_active?: boolean
+          lead_cost_cents?: number
+          name?: string
+          notes?: string | null
+          platform?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       leads: {
         Row: {
           campaign_source: string | null
@@ -336,15 +471,21 @@ export type Database = {
           consent_text: string | null
           created_at: string
           email: string | null
+          external_lead_id: string | null
+          first_name: string | null
           housing_data: Json | null
           id: string
+          last_name: string | null
+          lead_source_id: string | null
           legal_basis: string | null
           max_distributions: number
           name: string
           phone: string | null
           postcode: string
           product: Database["public"]["Enums"]["product_type"]
+          source_payload: Json
           status: Database["public"]["Enums"]["lead_status"]
+          tracking_data: Json
           updated_at: string
         }
         Insert: {
@@ -356,15 +497,21 @@ export type Database = {
           consent_text?: string | null
           created_at?: string
           email?: string | null
+          external_lead_id?: string | null
+          first_name?: string | null
           housing_data?: Json | null
           id?: string
+          last_name?: string | null
+          lead_source_id?: string | null
           legal_basis?: string | null
           max_distributions?: number
           name: string
           phone?: string | null
           postcode: string
           product: Database["public"]["Enums"]["product_type"]
+          source_payload?: Json
           status?: Database["public"]["Enums"]["lead_status"]
+          tracking_data?: Json
           updated_at?: string
         }
         Update: {
@@ -376,18 +523,32 @@ export type Database = {
           consent_text?: string | null
           created_at?: string
           email?: string | null
+          external_lead_id?: string | null
+          first_name?: string | null
           housing_data?: Json | null
           id?: string
+          last_name?: string | null
+          lead_source_id?: string | null
           legal_basis?: string | null
           max_distributions?: number
           name?: string
           phone?: string | null
           postcode?: string
           product?: Database["public"]["Enums"]["product_type"]
+          source_payload?: Json
           status?: Database["public"]["Enums"]["lead_status"]
+          tracking_data?: Json
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "leads_lead_source_id_fkey"
+            columns: ["lead_source_id"]
+            isOneToOne: false
+            referencedRelation: "lead_sources"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notifications: {
         Row: {
@@ -439,6 +600,7 @@ export type Database = {
           partner_id: string
           priority_score: number
           product: Database["public"]["Enums"]["product_type"]
+          teamleader_config: Json
           webhook_url: string | null
         }
         Insert: {
@@ -454,6 +616,7 @@ export type Database = {
           partner_id: string
           priority_score?: number
           product: Database["public"]["Enums"]["product_type"]
+          teamleader_config?: Json
           webhook_url?: string | null
         }
         Update: {
@@ -469,6 +632,7 @@ export type Database = {
           partner_id?: string
           priority_score?: number
           product?: Database["public"]["Enums"]["product_type"]
+          teamleader_config?: Json
           webhook_url?: string | null
         }
         Relationships: [
@@ -506,6 +670,50 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "partner_regions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_contacts: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          is_primary: boolean
+          name: string | null
+          partner_id: string
+          phone: string | null
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          is_primary?: boolean
+          name?: string | null
+          partner_id: string
+          phone?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          is_primary?: boolean
+          name?: string | null
+          partner_id?: string
+          phone?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_contacts_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "partners"
@@ -715,6 +923,10 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      replace_partner_contacts: {
+        Args: { _contacts?: Json; _partner_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "super_admin" | "account_manager" | "finance" | "support"

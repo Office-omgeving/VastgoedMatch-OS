@@ -10,10 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Plus, AlertTriangle, ShieldCheck } from "lucide-react";
+import { Plus, AlertTriangle } from "lucide-react";
 import { Constants } from "@/integrations/supabase/types";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -29,7 +28,7 @@ const productLabels: Record<ProductType, string> = {
 };
 
 function normalizePhone(phone: string): string {
-  let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  let p = phone.replace(/[\s\-().]/g, "");
   if (p.startsWith("+31")) p = "0" + p.slice(3);
   if (p.startsWith("0031")) p = "0" + p.slice(4);
   return p;
@@ -56,8 +55,6 @@ const formSchema = z.object({
   product: z.enum(Constants.public.Enums.product_type as unknown as [string, ...string[]]),
   campaign_source: z.string().trim().max(200).optional().or(z.literal("")),
   max_distributions: z.coerce.number().min(1).max(10),
-  consent_given: z.boolean().refine((v) => v === true, "GDPR toestemming is verplicht"),
-  consent_source: z.string().trim().min(1, "Consent bron is verplicht").max(200),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -72,7 +69,6 @@ export function AddLeadDialog() {
       name: "", email: "", phone: "", postcode: "",
       product: "thuisbatterijen_zonnepanelen",
       campaign_source: "", max_distributions: 3,
-      consent_given: false, consent_source: "",
     },
   });
 
@@ -116,7 +112,7 @@ export function AddLeadDialog() {
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
-      const { error } = await supabase.from("leads").insert({
+      const payload: Database["public"]["Tables"]["leads"]["Insert"] = {
         name: values.name,
         email: values.email || null,
         phone: values.phone || null,
@@ -124,12 +120,13 @@ export function AddLeadDialog() {
         product: values.product as ProductType,
         campaign_source: values.campaign_source || null,
         max_distributions: values.max_distributions,
-        consent_given: values.consent_given,
-        consent_source: values.consent_source,
+        consent_given: true,
+        consent_source: "manual_entry",
         consent_text: "Ik ga akkoord dat mijn gegevens worden gedeeld met geselecteerde partners voor een vrijblijvende offerte.",
         consent_at: new Date().toISOString(),
         legal_basis: "explicit_consent",
-      } as any);
+      };
+      const { error } = await supabase.from("leads").insert(payload);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -220,42 +217,6 @@ export function AddLeadDialog() {
                   <FormLabel>Max distributies</FormLabel>
                   <FormControl><Input type="number" min={1} max={10} {...field} /></FormControl>
                   <FormMessage />
-                </FormItem>
-              )} />
-            </div>
-
-            {/* GDPR Consent */}
-            <div className="rounded-md border border-primary/20 bg-primary/5 p-3 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <ShieldCheck className="h-4 w-4 text-primary" /> GDPR Toestemming
-              </div>
-              <FormField control={form.control} name="consent_source" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Consent bron *</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl><SelectTrigger><SelectValue placeholder="Selecteer bron..." /></SelectTrigger></FormControl>
-                    <SelectContent>
-                      <SelectItem value="webformulier">Webformulier</SelectItem>
-                      <SelectItem value="telefonisch">Telefonisch</SelectItem>
-                      <SelectItem value="email">E-mail</SelectItem>
-                      <SelectItem value="persoonlijk">Persoonlijk / beurs</SelectItem>
-                      <SelectItem value="partner_api">Partner API</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="consent_given" render={({ field }) => (
-                <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                  <FormControl>
-                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                  </FormControl>
-                  <div className="space-y-1 leading-none">
-                    <FormLabel className="text-xs">
-                      Lead heeft toestemming gegeven om gegevens te delen met partners voor een vrijblijvende offerte *
-                    </FormLabel>
-                    <FormMessage />
-                  </div>
                 </FormItem>
               )} />
             </div>

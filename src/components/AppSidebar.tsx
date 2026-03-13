@@ -8,7 +8,6 @@ import {
   Receipt,
   Settings,
   LogOut,
-  Leaf,
   Activity,
   CreditCard,
   Sun,
@@ -28,6 +27,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const navItems = [
   { title: "Dashboard", icon: LayoutDashboard, path: "/" },
@@ -50,12 +50,10 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary">
-            <Leaf className="h-5 w-5 text-sidebar-primary-foreground" />
-          </div>
+          <BrandLogo className="h-9 w-9" />
           <div className="flex flex-col">
-            <span className="text-sm font-semibold text-sidebar-foreground">GreenPartner</span>
-            <span className="text-xs text-sidebar-foreground/60">Router</span>
+            <span className="text-sm font-semibold text-sidebar-foreground">TestAannemer</span>
+            <span className="text-xs text-sidebar-foreground/60">Portaal</span>
           </div>
         </div>
       </SidebarHeader>

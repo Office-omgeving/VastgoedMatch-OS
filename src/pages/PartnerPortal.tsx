@@ -14,9 +14,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
-import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, Leaf, FileText, Eye, Receipt, Sun, Moon } from "lucide-react";
+import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, FileText, Eye, Receipt, Sun, Moon } from "lucide-react";
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -107,12 +108,10 @@ export default function PartnerPortal() {
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-              <Leaf className="h-5 w-5 text-primary-foreground" />
-            </div>
+            <BrandLogo className="h-9 w-9" />
             <div>
               <h1 className="text-lg font-semibold text-foreground">{partner?.name ?? "Partner Portaal"}</h1>
-            <p className="text-xs text-muted-foreground">Leads, Facturen & Crediteringen</p>
+              <p className="text-xs text-muted-foreground">Leads, Facturen & Crediteringen</p>
             </div>
           </div>
           <div className="flex items-center gap-2">

@@ -29,13 +29,14 @@ Deno.serve(async (req) => {
     }
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
+    const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
+    const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
     if (!resendKey) {
       return new Response(JSON.stringify({ error: "RESEND_API_KEY not configured" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
     const productLabel = productLabels[lead.product] || lead.product;
     const housingData = lead.housing_data || {};
 
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
         Authorization: `Bearer ${resendKey}`,
       },
       body: JSON.stringify({
-        from: "Leads <onboarding@resend.dev>",
+        from: `${fromName} <${fromEmail}>`,
         to: [to],
         subject: `Nieuwe lead: ${lead.name} — ${productLabel}`,
         html: htmlBody,

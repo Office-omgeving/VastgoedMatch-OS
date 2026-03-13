@@ -7,13 +7,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag, ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Mail, Globe, CheckCircle, XCircle, User, MapPin, Phone, AtSign, Tag, ThumbsUp, ThumbsDown, Building2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
 
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
 type ProductType = Database["public"]["Enums"]["product_type"];
+type DistributionWithPartner = Database["public"]["Tables"]["distributions"]["Row"] & {
+  partners: { name: string } | null;
+};
+type CreditRequestWithPartner = Database["public"]["Tables"]["credit_requests"]["Row"] & {
+  partners: { name: string } | null;
+};
 
 const statusMap: Record<LeadStatus, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   new: { label: "Nieuw", variant: "default" },
@@ -39,6 +45,12 @@ const deliveryStatusMap: Record<string, { label: string; variant: "default" | "s
   failed: { label: "Mislukt", variant: "destructive" },
 };
 
+function DeliveryChannelIcon({ channel }: { channel: string }) {
+  if (channel === "email") return <Mail className="h-3 w-3" />;
+  if (channel === "teamleader") return <Building2 className="h-3 w-3" />;
+  return <Globe className="h-3 w-3" />;
+}
+
 export default function LeadDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -62,7 +74,7 @@ export default function LeadDetail() {
         .eq("lead_id", id!)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return (data ?? []) as DistributionWithPartner[];
     },
     enabled: !!id,
   });
@@ -94,7 +106,7 @@ export default function LeadDetail() {
         .in("distribution_id", distIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return (data ?? []) as CreditRequestWithPartner[];
     },
     enabled: !!distributions?.length,
   });
@@ -141,57 +153,6 @@ export default function LeadDetail() {
           </CardContent>
         </Card>
 
-        {/* GDPR Consent Card */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              {(lead as any).consent_given ? (
-                <ShieldCheck className="h-4 w-4 text-primary" />
-              ) : (
-                <ShieldAlert className="h-4 w-4 text-destructive" />
-              )}
-              GDPR Toestemming
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Status</span>
-              <Badge variant={(lead as any).consent_given ? "default" : "destructive"}>
-                {(lead as any).consent_given ? "Toestemming gegeven" : "Geen toestemming"}
-              </Badge>
-            </div>
-            {(lead as any).consent_source && (
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Bron</span>
-                <span className="font-medium capitalize">{(lead as any).consent_source}</span>
-              </div>
-            )}
-            {(lead as any).legal_basis && (
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Juridische grondslag</span>
-                <span className="font-medium">{(lead as any).legal_basis === "explicit_consent" ? "Expliciete toestemming" : (lead as any).legal_basis === "legitimate_interest" ? "Gerechtvaardigd belang" : (lead as any).legal_basis}</span>
-              </div>
-            )}
-            {(lead as any).consent_at && (
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Datum</span>
-                <span className="font-medium">{format(new Date((lead as any).consent_at), "dd-MM-yyyy HH:mm")}</span>
-              </div>
-            )}
-            {(lead as any).consent_ip && (
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">IP-adres</span>
-                <span className="font-mono text-xs">{(lead as any).consent_ip}</span>
-              </div>
-            )}
-            {(lead as any).consent_text && (
-              <div className="mt-2 rounded-md bg-muted/50 p-2">
-                <p className="text-xs text-muted-foreground italic">"{(lead as any).consent_text}"</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
         {housingData && Object.keys(housingData).length > 0 && (
           <Card>
             <CardHeader><CardTitle className="text-base">Woninggegevens</CardTitle></CardHeader>
@@ -230,7 +191,7 @@ export default function LeadDetail() {
                   const ds = deliveryStatusMap[d.delivery_status];
                   return (
                     <TableRow key={d.id}>
-                      <TableCell className="font-medium">{(d.partners as any)?.name ?? "—"}</TableCell>
+                      <TableCell className="font-medium">{d.partners?.name ?? "—"}</TableCell>
                       <TableCell className="text-right">€{(d.price_cents / 100).toFixed(2)}</TableCell>
                       <TableCell><Badge variant={ds.variant}>{ds.label}</Badge></TableCell>
                       <TableCell className="text-xs text-muted-foreground">{format(new Date(d.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
@@ -251,7 +212,7 @@ export default function LeadDetail() {
             {deliveryLogs.map((log) => (
               <div key={log.id} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
                 <Badge variant="outline" className="gap-1 text-xs">
-                  {log.channel === "email" ? <Mail className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                  <DeliveryChannelIcon channel={log.channel} />
                   {log.channel}
                 </Badge>
                 <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">
@@ -282,7 +243,7 @@ const reasonLabels: Record<string, string> = {
   dubbele_lead: "Dubbele lead",
 };
 
-function CreditRequestsSection({ creditRequests }: { creditRequests: any[] }) {
+function CreditRequestsSection({ creditRequests }: { creditRequests: CreditRequestWithPartner[] }) {
   const queryClient = useQueryClient();
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
@@ -290,11 +251,11 @@ function CreditRequestsSection({ creditRequests }: { creditRequests: any[] }) {
     mutationFn: async ({ id, status, notes }: { id: string; status: string; notes: string }) => {
       const { error } = await supabase
         .from("credit_requests")
-        .update({ 
-          status, 
+        .update({
+          status,
           reviewed_at: new Date().toISOString(),
           review_notes: notes || null,
-        } as any)
+        })
         .eq("id", id);
       if (error) throw error;
     },
@@ -323,7 +284,7 @@ function CreditRequestsSection({ creditRequests }: { creditRequests: any[] }) {
           <TableBody>
             {creditRequests.map((cr) => (
               <TableRow key={cr.id}>
-                <TableCell>{(cr.partners as any)?.name ?? "—"}</TableCell>
+                <TableCell>{cr.partners?.name ?? "—"}</TableCell>
                 <TableCell className="text-sm">{reasonLabels[cr.reason] ?? cr.reason}</TableCell>
                 <TableCell>
                   <Badge variant={cr.status === "approved" ? "default" : cr.status === "rejected" ? "destructive" : "outline"}>
@@ -331,9 +292,9 @@ function CreditRequestsSection({ creditRequests }: { creditRequests: any[] }) {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  {(cr as any).review_notes ? (
-                    <span className="text-xs text-muted-foreground italic max-w-[250px] block truncate" title={(cr as any).review_notes}>
-                      {(cr as any).review_notes}
+                  {cr.review_notes ? (
+                    <span className="text-xs text-muted-foreground italic max-w-[250px] block truncate" title={cr.review_notes}>
+                      {cr.review_notes}
                     </span>
                   ) : (
                     <span className="text-xs text-muted-foreground">—</span>

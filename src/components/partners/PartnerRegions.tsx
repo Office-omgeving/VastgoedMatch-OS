@@ -14,6 +14,13 @@ interface PartnerRegionsProps {
   partnerId: string;
 }
 
+function parsePostcodePrefixes(input: string) {
+  return input
+    .split(/[\r\n,;|\t]+/)
+    .map((part) => part.replace(/[^0-9]/g, "").trim())
+    .filter((part) => part.length >= 2 && part.length <= 4);
+}
+
 export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
   const [newPostcode, setNewPostcode] = useState("");
   const [isBlacklisted, setIsBlacklisted] = useState(false);
@@ -34,23 +41,33 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
   });
 
   const addMutation = useMutation({
-    mutationFn: async () => {
-      const prefix = newPostcode.trim();
-      if (!prefix || prefix.length < 2 || prefix.length > 4 || !/^\d+$/.test(prefix)) {
+    mutationFn: async (rawInput?: string) => {
+      const prefixes = parsePostcodePrefixes(rawInput ?? newPostcode);
+      if (prefixes.length === 0) {
         throw new Error("Voer een geldige postcode prefix in (2-4 cijfers)");
       }
-      const { error } = await supabase.from("partner_regions").insert({
+
+      const existing = new Set(regions?.map((r) => r.postcode_prefix) ?? []);
+      const newPrefixes = [...new Set(prefixes)].filter((prefix) => !existing.has(prefix));
+      if (newPrefixes.length === 0) {
+        throw new Error("Alle postcodes bestaan al");
+      }
+
+      const rows = newPrefixes.map((prefix) => ({
         partner_id: partnerId,
         postcode_prefix: prefix,
         is_blacklisted: isBlacklisted,
-      });
+      }));
+
+      const { error } = await supabase.from("partner_regions").insert(rows);
       if (error) throw error;
+      return newPrefixes.length;
     },
-    onSuccess: () => {
+    onSuccess: (count) => {
       queryClient.invalidateQueries({ queryKey: ["partner_regions", partnerId] });
       setNewPostcode("");
       setIsBlacklisted(false);
-      toast({ title: "Regio toegevoegd" });
+      toast({ title: count === 1 ? "Regio toegevoegd" : `${count} regio's toegevoegd` });
     },
     onError: (e) => toast({ title: "Fout", description: e.message, variant: "destructive" }),
   });
@@ -70,15 +87,7 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
   const csvImportMutation = useMutation({
     mutationFn: async (file: File) => {
       const text = await file.text();
-      const lines = text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
-      // Parse: each line can be a single postcode or comma-separated
-      const prefixes: string[] = [];
-      for (const line of lines) {
-        const parts = line.split(/[,;|\t]+/).map((p) => p.replace(/[^0-9]/g, "").trim());
-        for (const p of parts) {
-          if (p.length >= 2 && p.length <= 4) prefixes.push(p);
-        }
-      }
+      const prefixes = parsePostcodePrefixes(text);
       if (prefixes.length === 0) throw new Error("Geen geldige postcodes gevonden in CSV");
 
       // Filter out existing
@@ -111,6 +120,21 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
     if (file) csvImportMutation.mutate(file);
   };
 
+  const handlePostcodePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text");
+    const prefixes = parsePostcodePrefixes(text);
+    if (prefixes.length === 0) return;
+
+    e.preventDefault();
+
+    if (prefixes.length === 1 && !/[\r\n,;|\t]/.test(text)) {
+      setNewPostcode(prefixes[0]);
+      return;
+    }
+
+    addMutation.mutate(text);
+  };
+
   const activeRegions = regions?.filter((r) => !r.is_blacklisted) ?? [];
   const blacklisted = regions?.filter((r) => r.is_blacklisted) ?? [];
 
@@ -129,9 +153,13 @@ export function PartnerRegions({ partnerId }: PartnerRegionsProps) {
               placeholder="bv. 1012"
               value={newPostcode}
               onChange={(e) => setNewPostcode(e.target.value)}
+              onPaste={handlePostcodePaste}
               maxLength={4}
               className="mt-1"
             />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Je kunt hier ook een volledige kolom postcodes uit Google Sheets plakken.
+            </p>
           </div>
           <div className="flex items-center gap-2 pb-1">
             <Switch checked={isBlacklisted} onCheckedChange={setIsBlacklisted} id="blacklist" />

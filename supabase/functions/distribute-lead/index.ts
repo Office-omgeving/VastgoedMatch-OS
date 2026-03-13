@@ -1,4 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  deliverLeadToTeamleader,
+  mergeTeamleaderTokenData,
+  parseTeamleaderConfig,
+  refreshTeamleaderToken,
+  serializeTeamleaderConfig,
+} from "../_shared/teamleader.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,6 +19,37 @@ function normalizePhone(phone: string): string {
   if (p.startsWith("+31")) p = "0" + p.slice(3);
   if (p.startsWith("0031")) p = "0" + p.slice(4);
   return p;
+}
+
+async function getTeamleaderAccessToken(
+  supabase: ReturnType<typeof createClient>,
+  partnerProductId: string,
+  teamleaderConfig: unknown,
+) {
+  let config = parseTeamleaderConfig(teamleaderConfig);
+  const expiresAt = config.token_expires_at ? new Date(config.token_expires_at).getTime() : 0;
+  const needsRefresh = Boolean(config.refresh_token) && (!config.access_token || !expiresAt || expiresAt <= Date.now() + 60_000);
+
+  if (needsRefresh) {
+    const refreshed = await refreshTeamleaderToken(config);
+    config = {
+      ...mergeTeamleaderTokenData(config, refreshed),
+      connected_at: config.connected_at ?? new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from("partner_products")
+      .update({ teamleader_config: serializeTeamleaderConfig(config) })
+      .eq("id", partnerProductId);
+
+    if (error) throw error;
+  }
+
+  if (!config.access_token) {
+    throw new Error("Teamleader is nog niet verbonden");
+  }
+
+  return { accessToken: config.access_token, config };
 }
 
 Deno.serve(async (req) => {
@@ -334,8 +372,8 @@ Deno.serve(async (req) => {
       lead_id: lead_id,
       partner_id: pp.partner_id,
       price_cents: pp.lead_price_cents,
-      delivery_status: "delivered" as const,
-      delivered_at: new Date().toISOString(),
+      delivery_status: "pending" as const,
+      delivered_at: null,
     }));
 
     const { data: inserted, error: insertErr } = await supabase
@@ -367,27 +405,37 @@ Deno.serve(async (req) => {
 
     // 13. Deliver via webhook and/or email if configured
     const leadPayload = {
+      id: lead.id,
       name: lead.name,
+      first_name: lead.first_name,
+      last_name: lead.last_name,
       email: lead.email,
       phone: lead.phone,
       postcode: lead.postcode,
       product: lead.product,
       housing_data: lead.housing_data,
       campaign_source: lead.campaign_source,
+      external_lead_id: lead.external_lead_id,
+      tracking_data: lead.tracking_data,
+      lead_source_id: lead.lead_source_id,
     };
 
     for (const pp of toDistribute) {
       const distRecord = inserted?.find((i) => i.partner_id === pp.partner_id);
       const distId = distRecord?.id;
+      let attemptedDelivery = false;
+      let deliveredSuccessfully = false;
 
       // Webhook delivery
       if (pp.webhook_url) {
+        attemptedDelivery = true;
         try {
           const res = await fetch(pp.webhook_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ lead: leadPayload }),
           });
+          if (res.ok) deliveredSuccessfully = true;
           if (distId) {
             await supabase.from("delivery_logs").insert({
               distribution_id: distId,
@@ -415,6 +463,7 @@ Deno.serve(async (req) => {
       // Email delivery
       const deliveryEmail = (pp as any).delivery_email;
       if (deliveryEmail) {
+        attemptedDelivery = true;
         try {
           const emailUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-lead-email`;
           const res = await fetch(emailUrl, {
@@ -426,6 +475,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({ to: deliveryEmail, lead: leadPayload }),
           });
           const result = await res.json().catch(() => ({}));
+          if (res.ok) deliveredSuccessfully = true;
           if (distId) {
             await supabase.from("delivery_logs").insert({
               distribution_id: distId,
@@ -448,6 +498,55 @@ Deno.serve(async (req) => {
             });
           }
         }
+      }
+
+      const teamleaderConfig = parseTeamleaderConfig((pp as any).teamleader_config);
+      if (teamleaderConfig.enabled) {
+        attemptedDelivery = true;
+        try {
+          const { accessToken, config } = await getTeamleaderAccessToken(supabase, pp.id, (pp as any).teamleader_config);
+          const delivery = await deliverLeadToTeamleader({
+            accessToken,
+            config,
+            lead: leadPayload,
+            partnerName: (pp.partners as any)?.name ?? pp.partner_id,
+          });
+          deliveredSuccessfully = true;
+
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "teamleader",
+              status: "success",
+              response_body: JSON.stringify({
+                contact_id: delivery.contact_id,
+                deal_id: delivery.deal_id,
+              }),
+              target_url: `teamleader:${config.account_email ?? "connected-account"}`,
+            });
+          }
+        } catch (e) {
+          console.error(`Teamleader delivery failed for partner ${pp.partner_id}:`, e);
+          if (distId) {
+            await supabase.from("delivery_logs").insert({
+              distribution_id: distId,
+              channel: "teamleader",
+              status: "failed",
+              error_message: String(e),
+              target_url: "teamleader",
+            });
+          }
+        }
+      }
+
+      if (distId) {
+        await supabase
+          .from("distributions")
+          .update({
+            delivery_status: deliveredSuccessfully ? "delivered" : attemptedDelivery ? "failed" : "pending",
+            delivered_at: deliveredSuccessfully ? new Date().toISOString() : null,
+          })
+          .eq("id", distId);
       }
     }
 

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PaginationControls } from "@/components/ui/pagination-controls";
-import { Search, ChevronDown, ChevronRight, Mail, Globe, CheckCircle, XCircle, Download, RefreshCw, Loader2 } from "lucide-react";
+import { Search, ChevronDown, ChevronRight, Mail, Globe, CheckCircle, XCircle, Download, RefreshCw, Loader2, Building2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import { downloadCSV } from "@/lib/utils";
@@ -25,6 +25,12 @@ const statusMap: Record<DeliveryStatus, { label: string; variant: "default" | "s
   delivered: { label: "Afgeleverd", variant: "default" },
   failed: { label: "Mislukt", variant: "destructive" },
 };
+
+function DeliveryChannelIcon({ channel }: { channel: string }) {
+  if (channel === "email") return <Mail className="h-3 w-3" />;
+  if (channel === "teamleader") return <Building2 className="h-3 w-3" />;
+  return <Globe className="h-3 w-3" />;
+}
 
 export default function Distributions() {
   const [search, setSearch] = useState("");
@@ -211,13 +217,13 @@ export default function Distributions() {
                                 <div className="flex gap-1">
                                   {logs.map((log) => (
                                     <Badge key={log.id} variant={log.status === "success" ? "default" : "destructive"} className="gap-1 text-xs">
-                                      {log.channel === "email" ? <Mail className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                                      <DeliveryChannelIcon channel={log.channel} />
                                       {log.status === "success" ? <CheckCircle className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
                                     </Badge>
                                   ))}
                                 </div>
                               ) : (
-                                <span className="text-xs text-muted-foreground">—</span>
+                                <span className="text-xs text-muted-foreground">Nog geen logs</span>
                               )}
                             </TableCell>
                             <TableCell className="text-muted-foreground text-xs">{format(new Date(d.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
@@ -245,7 +251,7 @@ export default function Distributions() {
                                     {logs.map((log) => (
                                       <div key={log.id} className="flex items-center gap-3 rounded-md border bg-background px-3 py-2 text-sm">
                                         <Badge variant="outline" className="gap-1 text-xs">
-                                          {log.channel === "email" ? <Mail className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                                          <DeliveryChannelIcon channel={log.channel} />
                                           {log.channel}
                                         </Badge>
                                         <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">

@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import SectorStrategyCard from "@/components/settings/SectorStrategyCard";
+import LeadSourcesCard from "@/components/settings/LeadSourcesCard";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -49,6 +50,7 @@ export default function SettingsPage() {
         <h1 className="text-2xl font-bold tracking-tight">Instellingen</h1>
         <p className="text-muted-foreground">Beheer routing rules en platform instellingen</p>
       </div>
+      <LeadSourcesCard />
       <CreditSettingsCard />
       <SectorStrategyCard />
       <RoutingRulesTab />

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AddLeadDialog } from "@/components/leads/AddLeadDialog";
 import { CsvImportDialog } from "@/components/leads/CsvImportDialog";
+import { DeleteLeadDialog } from "@/components/leads/DeleteLeadDialog";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Search, Play, Loader2, Download } from "lucide-react";
 import { format } from "date-fns";
@@ -209,7 +210,7 @@ export default function Leads() {
                     <TableHead>Bron</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Datum</TableHead>
-                    <TableHead className="w-10" />
+                    <TableHead className="w-20 text-right">Acties</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -224,22 +225,25 @@ export default function Leads() {
                         <TableCell className="text-muted-foreground">{l.campaign_source || "—"}</TableCell>
                         <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                         <TableCell className="text-muted-foreground text-xs">{format(new Date(l.created_at), "dd-MM-yyyy HH:mm")}</TableCell>
-                        <TableCell>
-                          {l.status === "new" && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              disabled={distributing === l.id}
-                              onClick={(e) => { e.stopPropagation(); distributeMutation.mutate(l.id); }}
-                            >
-                              {distributing === l.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Play className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                          )}
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {l.status === "new" && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                disabled={distributing === l.id}
+                                onClick={(e) => { e.stopPropagation(); distributeMutation.mutate(l.id); }}
+                              >
+                                {distributing === l.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Play className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            )}
+                            <DeleteLeadDialog leadId={l.id} leadName={l.name} />
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

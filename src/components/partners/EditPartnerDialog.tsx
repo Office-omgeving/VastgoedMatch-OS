@@ -5,11 +5,17 @@ import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
-import { PartnerForm, type PartnerFormValues } from "./PartnerForm";
-import type { Tables } from "@/integrations/supabase/types";
+import { PartnerForm } from "./PartnerForm";
+import {
+  buildPartnerFormContacts,
+  getPrimaryPartnerContact,
+  replacePartnerContacts,
+  type PartnerWithContacts,
+} from "./partnerContactUtils";
+import type { PartnerFormValues } from "./partnerFormSchema";
 
 interface EditPartnerDialogProps {
-  partner: Tables<"partners">;
+  partner: PartnerWithContacts;
 }
 
 export function EditPartnerDialog({ partner }: EditPartnerDialogProps) {
@@ -18,14 +24,17 @@ export function EditPartnerDialog({ partner }: EditPartnerDialogProps) {
 
   const mutation = useMutation({
     mutationFn: async (values: PartnerFormValues) => {
+      const primaryContact = getPrimaryPartnerContact(values.contacts);
       const { error } = await supabase.from("partners").update({
         name: values.name,
-        contact_name: values.contact_name || null,
-        contact_email: values.contact_email || null,
-        contact_phone: values.contact_phone || null,
+        contact_name: primaryContact?.name || null,
+        contact_email: primaryContact?.email || null,
+        contact_phone: primaryContact?.phone || null,
         notes: values.notes || null,
       }).eq("id", partner.id);
       if (error) throw error;
+
+      await replacePartnerContacts(partner.id, values.contacts);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["partners"] });
@@ -46,17 +55,15 @@ export function EditPartnerDialog({ partner }: EditPartnerDialogProps) {
           Bewerken
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Partner Bewerken</DialogTitle>
         </DialogHeader>
         <PartnerForm
           defaultValues={{
             name: partner.name,
-            contact_name: partner.contact_name ?? "",
-            contact_email: partner.contact_email ?? "",
-            contact_phone: partner.contact_phone ?? "",
             notes: partner.notes ?? "",
+            contacts: buildPartnerFormContacts(partner),
           }}
           onSubmit={(v) => mutation.mutate(v)}
           onCancel={() => setOpen(false)}

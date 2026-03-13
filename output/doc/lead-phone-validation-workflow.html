@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lead Screening Workflow</title>
+    <style>
+      :root {
+        --bg: #f5f1e8;
+        --paper: #fffdf8;
+        --ink: #1f2937;
+        --muted: #6b7280;
+        --line: #d6d3d1;
+        --ok: #d1fae5;
+        --ok-border: #10b981;
+        --warn: #fef3c7;
+        --warn-border: #d97706;
+        --stop: #fee2e2;
+        --stop-border: #dc2626;
+        --step: #e0f2fe;
+        --step-border: #0284c7;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        padding: 40px 20px 60px;
+        background:
+          radial-gradient(circle at top left, rgba(2, 132, 199, 0.08), transparent 30%),
+          radial-gradient(circle at bottom right, rgba(217, 119, 6, 0.08), transparent 35%),
+          var(--bg);
+        color: var(--ink);
+        font-family: Georgia, "Times New Roman", serif;
+      }
+
+      .page {
+        max-width: 1100px;
+        margin: 0 auto;
+        background: var(--paper);
+        border: 1px solid rgba(31, 41, 55, 0.08);
+        border-radius: 24px;
+        box-shadow: 0 24px 60px rgba(31, 41, 55, 0.08);
+        overflow: hidden;
+      }
+
+      .hero {
+        padding: 40px;
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.08), rgba(217, 119, 6, 0.06));
+      }
+
+      .eyebrow {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+      }
+
+      h1 {
+        margin: 0 0 14px;
+        font-size: clamp(32px, 5vw, 54px);
+        line-height: 1.02;
+      }
+
+      .lead {
+        margin: 0;
+        max-width: 760px;
+        font-size: 18px;
+        line-height: 1.6;
+      }
+
+      .section {
+        padding: 34px 40px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      h2 {
+        margin: 0 0 16px;
+        font-size: 28px;
+      }
+
+      p, li {
+        font-size: 17px;
+        line-height: 1.6;
+      }
+
+      .summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .pill {
+        padding: 18px;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: #fff;
+      }
+
+      .pill strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 18px;
+      }
+
+      .flow {
+        display: grid;
+        gap: 14px;
+      }
+
+      .box {
+        position: relative;
+        padding: 18px 18px 20px;
+        border-radius: 16px;
+        border: 2px solid var(--step-border);
+        background: var(--step);
+      }
+
+      .box.ok {
+        border-color: var(--ok-border);
+        background: var(--ok);
+      }
+
+      .box.warn {
+        border-color: var(--warn-border);
+        background: var(--warn);
+      }
+
+      .box.stop {
+        border-color: var(--stop-border);
+        background: var(--stop);
+      }
+
+      .arrow {
+        text-align: center;
+        color: var(--muted);
+        font-size: 28px;
+        line-height: 1;
+      }
+
+      .branch-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .branch {
+        padding: 18px;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: #fff;
+      }
+
+      .branch h3 {
+        margin: 0 0 10px;
+        font-size: 20px;
+      }
+
+      .decision {
+        margin-top: 12px;
+        display: inline-block;
+        padding: 7px 10px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: bold;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .decision.ok {
+        background: var(--ok);
+        color: #065f46;
+      }
+
+      .decision.warn {
+        background: var(--warn);
+        color: #92400e;
+      }
+
+      .decision.stop {
+        background: var(--stop);
+        color: #991b1b;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        overflow: hidden;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+      }
+
+      th, td {
+        padding: 14px 16px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+      th {
+        background: #f8fafc;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .note {
+        padding: 18px 20px;
+        border-left: 4px solid var(--warn-border);
+        background: rgba(217, 119, 6, 0.08);
+        border-radius: 0 14px 14px 0;
+      }
+
+      @media (max-width: 820px) {
+        .summary, .branch-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .hero, .section {
+          padding: 26px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <p class="eyebrow">Greenflow - Evaluatiedocument</p>
+        <h1>Lead screening op telefoonnummers</h1>
+        <p class="lead">
+          Doel: vermijden dat partners leads ontvangen en vervolgens "nummer niet in gebruik" te horen krijgen.
+          De voorgestelde werking combineert formaatcontrole, patroonherkenning en een silent telecom lookup.
+          De focus ligt op: is het nummer actief of niet?
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>Kernidee</h2>
+        <div class="summary">
+          <div class="pill">
+            <strong>1. Formaat</strong>
+            Foute invoer meteen blokkeren: prefix, lengte, landformaat BE/NL.
+          </div>
+          <div class="pill">
+            <strong>2. Verdachte patronen</strong>
+            Fake of testnummers detecteren zoals 0000000000 of onnatuurlijke reeksen.
+          </div>
+          <div class="pill">
+            <strong>3. Telecom lookup</strong>
+            Controleren of het nummer actief, bereikbaar, onbekend of inactief is.
+          </div>
+        </div>
+        <div class="note" style="margin-top: 20px;">
+          Deze controle zegt <strong>niet</strong> of het nummer echt van de juiste persoon is.
+          Ze zegt alleen of het nummer technisch actief lijkt te zijn.
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Beslisflow</h2>
+        <div class="flow">
+          <div class="box">Nieuwe lead komt binnen</div>
+          <div class="arrow">↓</div>
+          <div class="box">1. Formaatcontrole: is het nummer geldig voor BE/NL?</div>
+          <div class="arrow">↓</div>
+          <div class="branch-grid">
+            <div class="branch">
+              <h3>Niet geldig</h3>
+              <p>Prefix, lengte of opbouw klopt niet.</p>
+              <span class="decision stop">Reject</span>
+            </div>
+            <div class="branch">
+              <h3>Geldig</h3>
+              <p>Ga verder naar patrooncontrole.</p>
+              <span class="decision ok">Volgende stap</span>
+            </div>
+            <div class="branch">
+              <h3>Twijfel</h3>
+              <p>Onvolledig of vreemd ingevoerd via import of externe bron.</p>
+              <span class="decision warn">Review</span>
+            </div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="box">2. Verdacht patroon: placeholder, testnummer of onnatuurlijke reeks?</div>
+          <div class="arrow">↓</div>
+          <div class="branch-grid">
+            <div class="branch">
+              <h3>Verdacht</h3>
+              <p>Bijvoorbeeld 1111111111, 0477000000 of onnatuurlijke patronen.</p>
+              <span class="decision warn">Review</span>
+            </div>
+            <div class="branch">
+              <h3>Normaal patroon</h3>
+              <p>Ga verder naar telecom lookup.</p>
+              <span class="decision ok">Volgende stap</span>
+            </div>
+            <div class="branch">
+              <h3>Onzeker</h3>
+              <p>Niet duidelijk fake, maar toch atypisch.</p>
+              <span class="decision warn">Review</span>
+            </div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="box">3. Telecom lookup: line status</div>
+          <div class="arrow">↓</div>
+          <div class="branch-grid">
+            <div class="branch">
+              <h3>Status: inactive</h3>
+              <p>Nummer is niet toegewezen of niet meer in gebruik.</p>
+              <span class="decision stop">Reject</span>
+            </div>
+            <div class="branch">
+              <h3>Status: unknown/unreachable</h3>
+              <p>Niet genoeg zekerheid voor automatische distributie.</p>
+              <span class="decision warn">Review</span>
+            </div>
+            <div class="branch">
+              <h3>Status: active/reachable</h3>
+              <p>Het nummer lijkt in gebruik. Doe nog een korte inhoudelijke lead check.</p>
+              <span class="decision ok">Door naar inhoud</span>
+            </div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="box ok">4. Inhoudelijke check: voldoende projectinfo, postcode, geen duplicaat, consistente gegevens</div>
+          <div class="arrow">↓</div>
+          <div class="branch-grid">
+            <div class="branch">
+              <h3>Sterke lead</h3>
+              <p>Goed nummer en voldoende inhoudelijke kwaliteit.</p>
+              <span class="decision ok">Auto doorsturen</span>
+            </div>
+            <div class="branch">
+              <h3>Zwakke lead</h3>
+              <p>Nummer lijkt goed, maar inhoud is te mager om blind door te sturen.</p>
+              <span class="decision warn">Review</span>
+            </div>
+            <div class="branch">
+              <h3>Hard conflict</h3>
+              <p>Bijvoorbeeld duplicaat of duidelijke inconsistentie.</p>
+              <span class="decision stop">Reject</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Concreet besliskader</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Signaal</th>
+              <th>Betekenis</th>
+              <th>Actie</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Format invalid</td>
+              <td>Nummer klopt syntactisch niet</td>
+              <td>Reject</td>
+            </tr>
+            <tr>
+              <td>Suspicious pattern</td>
+              <td>Nummer lijkt fake of placeholder</td>
+              <td>Review</td>
+            </tr>
+            <tr>
+              <td>Line status = inactive</td>
+              <td>Sterk signaal voor "nummer niet in gebruik"</td>
+              <td>Reject</td>
+            </tr>
+            <tr>
+              <td>Line status = unknown</td>
+              <td>Netwerk geeft geen voldoende betrouwbare bevestiging</td>
+              <td>Review</td>
+            </tr>
+            <tr>
+              <td>Line status = unreachable</td>
+              <td>Niet per se fout, maar ook niet veilig genoeg</td>
+              <td>Review</td>
+            </tr>
+            <tr>
+              <td>Line status = active/reachable</td>
+              <td>Nummer lijkt in gebruik</td>
+              <td>Nog inhoudelijke lead check doen</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section">
+        <h2>Wat deze check wel en niet garandeert</h2>
+        <div class="branch-grid">
+          <div class="branch">
+            <h3>Wat we wel weten</h3>
+            <p>Het nummer lijkt technisch actief of niet actief te zijn.</p>
+            <p>We verkleinen de kans dat partners naar dode nummers bellen.</p>
+            <span class="decision ok">Wel gedekt</span>
+          </div>
+          <div class="branch">
+            <h3>Wat we niet weten</h3>
+            <p>Of het nummer echt van de lead zelf is of van iemand anders.</p>
+            <p>Een actief nummer kan dus nog altijd het foute nummer zijn.</p>
+            <span class="decision warn">Niet gedekt</span>
+          </div>
+          <div class="branch">
+            <h3>Praktische conclusie</h3>
+            <p>Active betekent: nummer lijkt in gebruik. Niet: juiste eigenaar bevestigd.</p>
+            <span class="decision warn">Belangrijke nuance</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Voorbeeldscenario's</h2>
+        <div class="branch-grid">
+          <div class="branch">
+            <h3>Scenario A</h3>
+            <p>0479123456 met duidelijke projectomschrijving en status active.</p>
+            <span class="decision ok">Auto doorsturen</span>
+          </div>
+          <div class="branch">
+            <h3>Scenario B</h3>
+            <p>0488123456 met telecom status inactive.</p>
+            <span class="decision stop">Reject</span>
+          </div>
+          <div class="branch">
+            <h3>Scenario C</h3>
+            <p>0497123456 ziet er goed uit, maar telecom status is unknown.</p>
+            <span class="decision warn">Review</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Kost van Twilio lookup</h2>
+        <p>
+          Indicatieve Twilio-prijzen, nagekeken op <strong>13 maart 2026</strong>:
+          formatting + validation is gratis en <strong>Line Status = $0.007</strong> per nummer
+          voor de eerste 0-100.000 lookups.
+        </p>
+        <div class="note">
+          Voor jullie doel is <strong>Line Status</strong> de belangrijkste check, omdat die helpt om
+          nummers die niet meer in gebruik zijn eruit te filteren.
+        </div>
+        <table style="margin-top: 20px;">
+          <thead>
+            <tr>
+              <th>Volume</th>
+              <th>Alleen line status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>500 nummers</td>
+              <td>$3.50</td>
+            </tr>
+            <tr>
+              <td>1.000 nummers</td>
+              <td>$7.00</td>
+            </tr>
+            <tr>
+              <td>2.000 nummers</td>
+              <td>$14.00</td>
+            </tr>
+            <tr>
+              <td>10.000 nummers</td>
+              <td>$70.00</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top: 18px;">
+          Aanbevolen kostenstrategie: doe gratis formaatvalidatie op alle leads, en gebruik Twilio
+          alleen voor nummers die bijna doorgestuurd worden of waar twijfel over bestaat.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>Aanbevolen MVP-regel</h2>
+        <div class="note">
+          Alleen automatisch doorsturen als het nummer geldig is, niet verdacht is, geen negatief telecomsignaal heeft
+          en de leadinhoud voldoende sterk is. Alles wat inactive is blokkeren. Alles wat unknown of unreachable is
+          laten nakijken.
+        </div>
+      </section>
+    </main>
+  </body>
+  </html>
