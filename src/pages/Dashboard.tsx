@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { KeyboardEvent, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FileInput, Users, Route, Receipt, TrendingUp, BarChart3, Layers, AlertTriangle } from "lucide-react";
 import LeadSourceROI from "@/components/dashboard/LeadSourceROI";
+import { ActivePartnersDialog } from "@/components/dashboard/ActivePartnersDialog";
 import { startOfDay, startOfWeek, startOfMonth, startOfQuarter, startOfYear, endOfDay, endOfMonth, subDays, subMonths, subWeeks, subQuarters, subYears } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -20,6 +21,9 @@ const productLabels: Record<string, string> = {
 };
 
 type DateRange = "week" | "month" | "quarter" | "year";
+type DistributionLeadProduct = { product: string | null } | null;
+type CreditDistributionProduct = { leads?: DistributionLeadProduct; price_cents?: number | null } | null;
+type DistributionPartner = { name: string | null } | null;
 
 function getDateRange(range: DateRange) {
   const now = new Date();
@@ -56,6 +60,7 @@ function getDateRange(range: DateRange) {
 
 export default function Dashboard() {
   const [dateRange, setDateRange] = useState<DateRange>("month");
+  const [activePartnersOpen, setActivePartnersOpen] = useState(false);
   const { start, end, prevStart, prevEnd } = getDateRange(dateRange);
   const today = startOfDay(new Date());
 
@@ -96,7 +101,7 @@ export default function Dashboard() {
 
       const distPerProduct = new Map<string, { count: number; revenue: number }>();
       distRes.data?.forEach((d) => {
-        const product = (d.leads as any)?.product ?? "onbekend";
+        const product = (d.leads as DistributionLeadProduct)?.product ?? "onbekend";
         const ex = distPerProduct.get(product) ?? { count: 0, revenue: 0 };
         ex.count += 1;
         ex.revenue += d.price_cents;
@@ -105,7 +110,7 @@ export default function Dashboard() {
 
       const creditPerProduct = new Map<string, { count: number; amount: number }>();
       creditsRes.data?.forEach((c) => {
-        const dist = c.distributions as any;
+        const dist = c.distributions as CreditDistributionProduct;
         const product = dist?.leads?.product ?? "onbekend";
         const priceCents = dist?.price_cents ?? 0;
         const ex = creditPerProduct.get(product) ?? { count: 0, amount: 0 };
@@ -147,7 +152,7 @@ export default function Dashboard() {
       if (error) throw error;
       const grouped = new Map<string, { name: string; revenue: number; leads: number }>();
       data?.forEach((d) => {
-        const p = d.partners as any;
+        const p = d.partners as DistributionPartner;
         const ex = grouped.get(d.partner_id) || { name: p?.name || "?", revenue: 0, leads: 0 };
         ex.revenue += d.price_cents;
         ex.leads += 1;
@@ -187,7 +192,7 @@ export default function Dashboard() {
 
   const kpis = [
     { title: "Leads Vandaag", value: String(stats?.leadsToday ?? 0), icon: FileInput, sub: "binnenkomende leads" },
-    { title: "Actieve Partners", value: String(stats?.partnersActive ?? 0), icon: Users, sub: "partners actief" },
+    { title: "Actieve Partners", value: String(stats?.partnersActive ?? 0), icon: Users, sub: "partners actief", onClick: () => setActivePartnersOpen(true) },
     { title: "Distributies Vandaag", value: String(stats?.distToday ?? 0), icon: Route, sub: "leads verdeeld" },
     {
       title: "Omzet (periode)",
@@ -210,6 +215,14 @@ export default function Dashboard() {
     credit: p.creditAmount / 100,
   })) ?? [];
 
+  const handleKpiKeyDown = (event: KeyboardEvent<HTMLDivElement>, onClick?: () => void) => {
+    if (!onClick) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClick();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -231,7 +244,14 @@ export default function Dashboard() {
       {/* KPI cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {kpis.map((stat) => (
-          <Card key={stat.title}>
+          <Card
+            key={stat.title}
+            className={stat.onClick ? "cursor-pointer transition-colors hover:border-primary/40 hover:bg-muted/20" : undefined}
+            onClick={stat.onClick}
+            onKeyDown={(event) => handleKpiKeyDown(event, stat.onClick)}
+            role={stat.onClick ? "button" : undefined}
+            tabIndex={stat.onClick ? 0 : undefined}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">{stat.title}</CardTitle>
               <stat.icon className="h-4 w-4 text-muted-foreground" />
@@ -243,6 +263,8 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      <ActivePartnersDialog open={activePartnersOpen} onOpenChange={setActivePartnersOpen} />
 
       {/* Performance per Dienst */}
       <Card>

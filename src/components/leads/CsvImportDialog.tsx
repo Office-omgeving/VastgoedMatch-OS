@@ -102,6 +102,7 @@ export function CsvImportDialog() {
         const { error } = await supabase.from("leads").insert(
           invalidRows.map((r) => ({
             ...r.lead,
+            rejection_reason: `CSV validatiefout: ${r.errors.join("; ")}`,
             status: "rejected" as const,
             housing_data: { validation_errors: r.errors },
           }))

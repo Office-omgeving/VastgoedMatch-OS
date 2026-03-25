@@ -50,3 +50,21 @@ verify_jwt = false
 
 [functions.teamleader-oauth]
 verify_jwt = false
+
+[functions.generate-partner-onboarding-link]
+verify_jwt = false
+
+[functions.partner-onboarding]
+verify_jwt = false
+
+[functions.report-app-error]
+verify_jwt = false
+
+[functions.screen-lead-quality]
+verify_jwt = false
+
+[functions.test-partner-webhook]
+verify_jwt = false
+
+[functions.teamleader-self-heal]
+verify_jwt = false

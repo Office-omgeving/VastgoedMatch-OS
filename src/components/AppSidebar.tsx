@@ -2,16 +2,27 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
-  Users,
+  LayoutGrid,
+  UserRound,
+  UsersRound,
   FileInput,
+  FolderInput,
   Route,
+  Workflow,
+  Map,
+  MapPinned,
   Receipt,
+  ReceiptText,
+  BadgeEuro,
   Settings,
+  Settings2,
   LogOut,
   Activity,
+  SquareActivity,
   CreditCard,
   Sun,
   Moon,
+  type LucideIcon,
 } from "lucide-react";
 import {
   Sidebar,
@@ -29,15 +40,31 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 
+function SidebarNavIcon({
+  icon: Icon,
+  hoverIcon: HoverIcon,
+}: {
+  icon: LucideIcon;
+  hoverIcon: LucideIcon;
+}) {
+  return (
+    <span className="sidebar-nav-icon-wrap" aria-hidden="true">
+      <Icon className="sidebar-nav-icon sidebar-nav-icon-primary h-4 w-4" strokeWidth={1.85} />
+      <HoverIcon className="sidebar-nav-icon sidebar-nav-icon-secondary h-4 w-4" strokeWidth={1.85} />
+    </span>
+  );
+}
+
 const navItems = [
-  { title: "Dashboard", icon: LayoutDashboard, path: "/" },
-  { title: "Partners", icon: Users, path: "/partners" },
-  { title: "Leads", icon: FileInput, path: "/leads" },
-  { title: "Distributie", icon: Route, path: "/distributions" },
-  { title: "Facturatie", icon: Receipt, path: "/invoices" },
-  { title: "Crediteringen", icon: CreditCard, path: "/credits" },
-  { title: "Activiteit", icon: Activity, path: "/activity" },
-  { title: "Instellingen", icon: Settings, path: "/settings" },
+  { title: "Dashboard", icon: LayoutDashboard, hoverIcon: LayoutGrid, path: "/" },
+  { title: "Partners", icon: UserRound, hoverIcon: UsersRound, path: "/partners" },
+  { title: "Leads", icon: FileInput, hoverIcon: FolderInput, path: "/leads" },
+  { title: "Distributie", icon: Route, hoverIcon: Workflow, path: "/distributions" },
+  { title: "Dekking", icon: Map, hoverIcon: MapPinned, path: "/coverage" },
+  { title: "Facturatie", icon: Receipt, hoverIcon: ReceiptText, path: "/invoices" },
+  { title: "Crediteringen", icon: CreditCard, hoverIcon: BadgeEuro, path: "/credits" },
+  { title: "Activiteit", icon: Activity, hoverIcon: SquareActivity, path: "/activity" },
+  { title: "Instellingen", icon: Settings, hoverIcon: Settings2, path: "/settings" },
 ];
 
 export function AppSidebar() {
@@ -69,8 +96,9 @@ export function AppSidebar() {
                     isActive={location.pathname === item.path}
                     onClick={() => navigate(item.path)}
                     tooltip={item.title}
+                    className="sidebar-nav-button gap-3 rounded-xl px-3 py-2.5"
                   >
-                    <item.icon className="h-4 w-4" />
+                    <SidebarNavIcon icon={item.icon} hoverIcon={item.hoverIcon} />
                     <span>{item.title}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

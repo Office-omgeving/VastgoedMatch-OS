@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,6 +17,9 @@ import { PartnerRegions } from "@/components/partners/PartnerRegions";
 import { PartnerProducts } from "@/components/partners/PartnerProducts";
 import { PartnerStatusToggle } from "@/components/partners/PartnerStatusToggle";
 import { PartnerPerformance } from "@/components/partners/PartnerPerformance";
+import { LinkPartnerUser } from "@/components/partners/LinkPartnerUser";
+import { EmailLogPreview } from "@/components/delivery/EmailLogPreview";
+import { TeamleaderLogPreview } from "@/components/delivery/TeamleaderLogPreview";
 import {
   buildPartnerFormContacts,
   isPartnerContactsFeatureMissing,
@@ -54,6 +58,8 @@ function DeliveryChannelIcon({ channel }: { channel: string }) {
 export default function PartnerDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [leadSearch, setLeadSearch] = useState("");
+  const nonQualifiedSectionRef = useRef<HTMLDivElement | null>(null);
 
   const { data: partner, isLoading } = useQuery({
     queryKey: ["partner", id],
@@ -140,6 +146,7 @@ export default function PartnerDetail() {
   const totalPartnerLeads = partnerDistributions?.length ?? 0;
   const deliveredPartnerLeads = partnerDistributions?.filter((distribution) => distribution.delivery_status === "delivered").length ?? 0;
   const failedPartnerLeads = partnerDistributions?.filter((distribution) => distribution.delivery_status === "failed").length ?? 0;
+  const nonQualifiedPartnerLeads = partnerDistributions?.filter((distribution) => distribution.is_non_qualified).length ?? 0;
   const pendingPartnerLeads = totalPartnerLeads - deliveredPartnerLeads - failedPartnerLeads;
   const partnerLogsByDistribution = (partnerDeliveryLogs ?? []).reduce<Record<string, DeliveryLog[]>>((acc, log) => {
     if (!acc[log.distribution_id]) {
@@ -151,6 +158,27 @@ export default function PartnerDetail() {
   const latestSuccessfulDeliveryAt = (partnerDeliveryLogs ?? [])
     .find((log) => log.status === "success")
     ?.created_at;
+  const normalizedLeadSearch = leadSearch.trim().toLowerCase();
+  const filteredPartnerDistributions = (partnerDistributions ?? []).filter((distribution) => {
+    if (!normalizedLeadSearch) return true;
+
+    const lead = distribution.leads;
+    const values = [
+      lead?.name,
+      lead?.email,
+      lead?.phone,
+      lead?.postcode,
+      lead?.product?.replaceAll("_", " "),
+      distribution.non_qualified_reason,
+      distribution.id,
+    ];
+
+    return values.some((value) => value?.toLowerCase().includes(normalizedLeadSearch));
+  });
+  const nonQualifiedDistributions = (partnerDistributions ?? []).filter((distribution) => distribution.is_non_qualified);
+  const scrollToNonQualifiedLeads = () => {
+    nonQualifiedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="space-y-6">
@@ -272,6 +300,8 @@ export default function PartnerDetail() {
         </CardContent>
       </Card>
 
+      <LinkPartnerUser partnerId={partner.id} />
+
       {/* Performance metrics */}
       <PartnerPerformance partnerId={partner.id} />
 
@@ -280,7 +310,7 @@ export default function PartnerDetail() {
           <CardTitle className="text-base">Leadhistoriek partner</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             <div className="rounded-lg border p-4">
               <p className="text-sm text-muted-foreground">Totaal doorgestuurd</p>
               <p className="mt-1 text-2xl font-semibold">{totalPartnerLeads}</p>
@@ -293,6 +323,17 @@ export default function PartnerDetail() {
               <p className="text-sm text-muted-foreground">Mislukte leveringen</p>
               <p className="mt-1 text-2xl font-semibold text-destructive">{failedPartnerLeads}</p>
             </div>
+            <button
+              type="button"
+              onClick={scrollToNonQualifiedLeads}
+              className="rounded-lg border p-4 text-left transition-colors hover:border-destructive/40 hover:bg-destructive/5"
+            >
+              <p className="text-sm text-muted-foreground">Niet gekwalificeerd</p>
+              <p className="mt-1 text-2xl font-semibold text-destructive">{nonQualifiedPartnerLeads}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Klik om alle niet-gekwalificeerde leads te bekijken
+              </p>
+            </button>
             <div className="rounded-lg border p-4">
               <p className="text-sm text-muted-foreground">Laatste succesvolle levering</p>
               <p className="mt-1 text-sm font-medium">
@@ -315,7 +356,22 @@ export default function PartnerDetail() {
               Er zijn nog geen leads naar deze partner doorgestuurd.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border">
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 border-b px-1 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">Zoek in leadhistoriek</p>
+                  <p className="text-xs text-muted-foreground">Zoek op naam, contact, postcode, product of reden.</p>
+                </div>
+                <div className="w-full sm:max-w-sm">
+                  <Input
+                    value={leadSearch}
+                    onChange={(event) => setLeadSearch(event.target.value)}
+                    placeholder="Zoek lead of reden..."
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -324,13 +380,14 @@ export default function PartnerDetail() {
                     <TableHead>Postcode</TableHead>
                     <TableHead>Product</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Facturatie</TableHead>
                     <TableHead>Levering</TableHead>
                     <TableHead>Datum</TableHead>
                     <TableHead className="w-[96px] text-right">Actie</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {partnerDistributions.map((distribution) => {
+                  {filteredPartnerDistributions.map((distribution) => {
                     const lead = distribution.leads;
                     const deliveryStatus = deliveryStatusMap[distribution.delivery_status] ?? deliveryStatusMap.pending;
                     const latestLog = partnerLogsByDistribution[distribution.id]?.[0];
@@ -354,6 +411,21 @@ export default function PartnerDetail() {
                           <Badge variant={deliveryStatus.variant}>{deliveryStatus.label}</Badge>
                         </TableCell>
                         <TableCell>
+                          <div className="space-y-1">
+                            <Badge variant={distribution.is_non_qualified ? "destructive" : "outline"}>
+                              {distribution.is_non_qualified ? "Niet gekwalificeerd" : "Factureerbaar"}
+                            </Badge>
+                            {distribution.non_qualified_reason ? (
+                              <div
+                                className="max-w-[220px] truncate text-xs text-muted-foreground"
+                                title={distribution.non_qualified_reason}
+                              >
+                                {distribution.non_qualified_reason}
+                              </div>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                        <TableCell>
                           {latestLog ? (
                             <div className="space-y-1">
                               <Badge variant="outline" className="gap-1 text-xs">
@@ -364,6 +436,17 @@ export default function PartnerDetail() {
                                 {latestLog.status === "success" ? "Goed aangekomen" : "Mislukt"}
                                 {latestLog.status_code ? ` · HTTP ${latestLog.status_code}` : ""}
                               </div>
+                              {latestLog.channel === "email" && latestLog.target_url ? (
+                                <div className="text-xs text-muted-foreground">
+                                  Naar: {latestLog.target_url}
+                                </div>
+                              ) : null}
+                              {latestLog.channel === "email" ? (
+                                <EmailLogPreview responseBody={latestLog.response_body} buttonVariant="outline" />
+                              ) : null}
+                              {latestLog.channel === "teamleader" ? (
+                                <TeamleaderLogPreview responseBody={latestLog.response_body} buttonVariant="outline" />
+                              ) : null}
                               {latestLog.error_message && (
                                 <div className="max-w-[220px] truncate text-xs text-destructive">
                                   {latestLog.error_message}
@@ -379,7 +462,11 @@ export default function PartnerDetail() {
                         </TableCell>
                         <TableCell className="text-right">
                           {lead?.id ? (
-                            <Button variant="ghost" size="sm" onClick={() => navigate(`/leads/${lead.id}`)}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => navigate(`/leads/${lead.id}?distribution=${distribution.id}&returnTo=${encodeURIComponent(`/partners/${partner.id}`)}`)}
+                            >
                               <Eye className="mr-2 h-4 w-4" />
                               Open
                             </Button>
@@ -392,7 +479,67 @@ export default function PartnerDetail() {
                   })}
                 </TableBody>
               </Table>
+              </div>
+
+              {filteredPartnerDistributions.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+                  Geen leads gevonden voor deze zoekterm.
+                </div>
+              ) : null}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card ref={nonQualifiedSectionRef}>
+        <CardHeader>
+          <CardTitle className="text-base">Niet gekwalificeerde leads</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!nonQualifiedDistributions.length ? (
+            <div className="rounded-lg border border-dashed m-6 p-6 text-sm text-muted-foreground">
+              Voor deze partner zijn nog geen leads als niet gekwalificeerd gemarkeerd.
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Lead</TableHead>
+                  <TableHead>Reden</TableHead>
+                  <TableHead>Gemarkeerd op</TableHead>
+                  <TableHead className="w-[96px] text-right">Actie</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {nonQualifiedDistributions.map((distribution) => (
+                  <TableRow key={`non-qualified-${distribution.id}`}>
+                    <TableCell className="font-medium">{distribution.leads?.name ?? "Onbekende lead"}</TableCell>
+                    <TableCell className="max-w-[440px] text-sm text-muted-foreground">
+                      {distribution.non_qualified_reason ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {distribution.non_qualified_at
+                        ? format(new Date(distribution.non_qualified_at), "dd MMM yyyy HH:mm", { locale: nl })
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {distribution.leads?.id ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => navigate(`/leads/${distribution.leads.id}?distribution=${distribution.id}&returnTo=${encodeURIComponent(`/partners/${partner.id}`)}`)}
+                        >
+                          <Eye className="mr-2 h-4 w-4" />
+                          Open
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>

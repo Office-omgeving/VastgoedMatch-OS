@@ -80,6 +80,105 @@ export type Database = {
         }
         Relationships: []
       }
+      meta_ad_integrations: {
+        Row: {
+          access_token: string
+          ad_account_id: string
+          created_at: string
+          id: string
+          is_active: boolean
+          last_sync_at: string | null
+          last_sync_error: string | null
+          last_sync_status: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          access_token: string
+          ad_account_id: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_sync_at?: string | null
+          last_sync_error?: string | null
+          last_sync_status?: string
+          name?: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          ad_account_id?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_sync_at?: string | null
+          last_sync_error?: string | null
+          last_sync_status?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_campaign_spend: {
+        Row: {
+          campaign_id: string
+          campaign_name: string | null
+          created_at: string
+          currency: string | null
+          id: string
+          lead_source_id: string
+          meta_integration_id: string
+          product: Database["public"]["Enums"]["product_type"]
+          spend_cents: number
+          spend_date: string
+          synced_at: string
+          updated_at: string
+        }
+        Insert: {
+          campaign_id: string
+          campaign_name?: string | null
+          created_at?: string
+          currency?: string | null
+          id?: string
+          lead_source_id: string
+          meta_integration_id: string
+          product: Database["public"]["Enums"]["product_type"]
+          spend_cents?: number
+          spend_date: string
+          synced_at?: string
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          campaign_name?: string | null
+          created_at?: string
+          currency?: string | null
+          id?: string
+          lead_source_id?: string
+          meta_integration_id?: string
+          product?: Database["public"]["Enums"]["product_type"]
+          spend_cents?: number
+          spend_date?: string
+          synced_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_campaign_spend_lead_source_id_fkey"
+            columns: ["lead_source_id"]
+            isOneToOne: false
+            referencedRelation: "lead_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_campaign_spend_meta_integration_id_fkey"
+            columns: ["meta_integration_id"]
+            isOneToOne: false
+            referencedRelation: "meta_ad_integrations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contracts: {
         Row: {
           created_at: string
@@ -178,6 +277,9 @@ export type Database = {
           cross_partner_min_accept_ratio: number
           id: string
           max_credit_enforcement: boolean
+          test_mode_enabled: boolean
+          test_mode_enabled_at: string | null
+          test_mode_enabled_by: string | null
           updated_at: string
           updated_by: string | null
         }
@@ -186,6 +288,9 @@ export type Database = {
           cross_partner_min_accept_ratio?: number
           id?: string
           max_credit_enforcement?: boolean
+          test_mode_enabled?: boolean
+          test_mode_enabled_at?: string | null
+          test_mode_enabled_by?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -194,6 +299,9 @@ export type Database = {
           cross_partner_min_accept_ratio?: number
           id?: string
           max_credit_enforcement?: boolean
+          test_mode_enabled?: boolean
+          test_mode_enabled_at?: string | null
+          test_mode_enabled_by?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -249,7 +357,11 @@ export type Database = {
           delivered_at: string | null
           delivery_status: Database["public"]["Enums"]["delivery_status"]
           id: string
+          is_non_qualified: boolean
           lead_id: string
+          non_qualified_at: string | null
+          non_qualified_by: string | null
+          non_qualified_reason: string | null
           partner_id: string
           price_cents: number
         }
@@ -258,7 +370,11 @@ export type Database = {
           delivered_at?: string | null
           delivery_status?: Database["public"]["Enums"]["delivery_status"]
           id?: string
+          is_non_qualified?: boolean
           lead_id: string
+          non_qualified_at?: string | null
+          non_qualified_by?: string | null
+          non_qualified_reason?: string | null
           partner_id: string
           price_cents?: number
         }
@@ -267,7 +383,11 @@ export type Database = {
           delivered_at?: string | null
           delivery_status?: Database["public"]["Enums"]["delivery_status"]
           id?: string
+          is_non_qualified?: boolean
           lead_id?: string
+          non_qualified_at?: string | null
+          non_qualified_by?: string | null
+          non_qualified_reason?: string | null
           partner_id?: string
           price_cents?: number
         }
@@ -380,6 +500,104 @@ export type Database = {
           },
         ]
       }
+      lead_quality_checks: {
+        Row: {
+          block_distribution: boolean
+          created_at: string
+          email_result: string
+          email_score: number
+          id: string
+          lead_id: string
+          manual_override_applied: boolean
+          manual_override_note: string | null
+          name_result: string
+          name_score: number
+          phone_active: boolean | null
+          phone_e164: string | null
+          phone_format_valid: boolean
+          phone_line_status: string | null
+          phone_line_type: string | null
+          phone_normalized: string | null
+          phone_result: string
+          phone_score: number
+          score: number
+          status: string
+          summary: string | null
+          trigger_source: string
+          triggered_by: string | null
+          twilio_error_message: string | null
+          twilio_lookup_success: boolean
+          twilio_request_id: string | null
+          twilio_response: Json
+        }
+        Insert: {
+          block_distribution?: boolean
+          created_at?: string
+          email_result?: string
+          email_score?: number
+          id?: string
+          lead_id: string
+          manual_override_applied?: boolean
+          manual_override_note?: string | null
+          name_result?: string
+          name_score?: number
+          phone_active?: boolean | null
+          phone_e164?: string | null
+          phone_format_valid?: boolean
+          phone_line_status?: string | null
+          phone_line_type?: string | null
+          phone_normalized?: string | null
+          phone_result?: string
+          phone_score?: number
+          score?: number
+          status: string
+          summary?: string | null
+          trigger_source?: string
+          triggered_by?: string | null
+          twilio_error_message?: string | null
+          twilio_lookup_success?: boolean
+          twilio_request_id?: string | null
+          twilio_response?: Json
+        }
+        Update: {
+          block_distribution?: boolean
+          created_at?: string
+          email_result?: string
+          email_score?: number
+          id?: string
+          lead_id?: string
+          manual_override_applied?: boolean
+          manual_override_note?: string | null
+          name_result?: string
+          name_score?: number
+          phone_active?: boolean | null
+          phone_e164?: string | null
+          phone_format_valid?: boolean
+          phone_line_status?: string | null
+          phone_line_type?: string | null
+          phone_normalized?: string | null
+          phone_result?: string
+          phone_score?: number
+          score?: number
+          status?: string
+          summary?: string | null
+          trigger_source?: string
+          triggered_by?: string | null
+          twilio_error_message?: string | null
+          twilio_lookup_success?: boolean
+          twilio_request_id?: string | null
+          twilio_response?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_quality_checks_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_sources: {
         Row: {
           api_key: string
@@ -483,6 +701,19 @@ export type Database = {
           phone: string | null
           postcode: string
           product: Database["public"]["Enums"]["product_type"]
+          quality_block_distribution: boolean
+          quality_checked_at: string | null
+          quality_manual_override: boolean
+          quality_manual_override_at: string | null
+          quality_manual_override_by: string | null
+          quality_manual_override_note: string | null
+          quality_phone_active: boolean | null
+          quality_phone_line_status: string | null
+          quality_phone_line_type: string | null
+          quality_score: number
+          quality_status: string
+          quality_summary: string | null
+          rejection_reason: string | null
           source_payload: Json
           status: Database["public"]["Enums"]["lead_status"]
           tracking_data: Json
@@ -509,6 +740,19 @@ export type Database = {
           phone?: string | null
           postcode: string
           product: Database["public"]["Enums"]["product_type"]
+          quality_block_distribution?: boolean
+          quality_checked_at?: string | null
+          quality_manual_override?: boolean
+          quality_manual_override_at?: string | null
+          quality_manual_override_by?: string | null
+          quality_manual_override_note?: string | null
+          quality_phone_active?: boolean | null
+          quality_phone_line_status?: string | null
+          quality_phone_line_type?: string | null
+          quality_score?: number
+          quality_status?: string
+          quality_summary?: string | null
+          rejection_reason?: string | null
           source_payload?: Json
           status?: Database["public"]["Enums"]["lead_status"]
           tracking_data?: Json
@@ -535,6 +779,19 @@ export type Database = {
           phone?: string | null
           postcode?: string
           product?: Database["public"]["Enums"]["product_type"]
+          quality_block_distribution?: boolean
+          quality_checked_at?: string | null
+          quality_manual_override?: boolean
+          quality_manual_override_at?: string | null
+          quality_manual_override_by?: string | null
+          quality_manual_override_note?: string | null
+          quality_phone_active?: boolean | null
+          quality_phone_line_status?: string | null
+          quality_phone_line_type?: string | null
+          quality_score?: number
+          quality_status?: string
+          quality_summary?: string | null
+          rejection_reason?: string | null
           source_payload?: Json
           status?: Database["public"]["Enums"]["lead_status"]
           tracking_data?: Json
@@ -591,6 +848,7 @@ export type Database = {
           created_at: string
           custom_price_cents: number | null
           delivery_email: string | null
+          email_template_config: Json
           distribution_type: Database["public"]["Enums"]["distribution_type"]
           id: string
           lead_price_cents: number
@@ -601,12 +859,14 @@ export type Database = {
           priority_score: number
           product: Database["public"]["Enums"]["product_type"]
           teamleader_config: Json
+          webhook_config: Json
           webhook_url: string | null
         }
         Insert: {
           created_at?: string
           custom_price_cents?: number | null
           delivery_email?: string | null
+          email_template_config?: Json
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
@@ -617,12 +877,14 @@ export type Database = {
           priority_score?: number
           product: Database["public"]["Enums"]["product_type"]
           teamleader_config?: Json
+          webhook_config?: Json
           webhook_url?: string | null
         }
         Update: {
           created_at?: string
           custom_price_cents?: number | null
           delivery_email?: string | null
+          email_template_config?: Json
           distribution_type?: Database["public"]["Enums"]["distribution_type"]
           id?: string
           lead_price_cents?: number
@@ -633,6 +895,7 @@ export type Database = {
           priority_score?: number
           product?: Database["public"]["Enums"]["product_type"]
           teamleader_config?: Json
+          webhook_config?: Json
           webhook_url?: string | null
         }
         Relationships: [
@@ -652,6 +915,7 @@ export type Database = {
           is_blacklisted: boolean
           partner_id: string
           postcode_prefix: string
+          product: Database["public"]["Enums"]["product_type"] | null
         }
         Insert: {
           created_at?: string
@@ -659,6 +923,7 @@ export type Database = {
           is_blacklisted?: boolean
           partner_id: string
           postcode_prefix: string
+          product?: Database["public"]["Enums"]["product_type"] | null
         }
         Update: {
           created_at?: string
@@ -666,6 +931,7 @@ export type Database = {
           is_blacklisted?: boolean
           partner_id?: string
           postcode_prefix?: string
+          product?: Database["public"]["Enums"]["product_type"] | null
         }
         Relationships: [
           {
@@ -738,6 +1004,7 @@ export type Database = {
           notes: string | null
           priority_score: number
           status: Database["public"]["Enums"]["partner_status"]
+          teamleader_connection_config: Json
           updated_at: string
           user_id: string | null
           webhook_url: string | null
@@ -758,6 +1025,7 @@ export type Database = {
           notes?: string | null
           priority_score?: number
           status?: Database["public"]["Enums"]["partner_status"]
+          teamleader_connection_config?: Json
           updated_at?: string
           user_id?: string | null
           webhook_url?: string | null
@@ -778,6 +1046,7 @@ export type Database = {
           notes?: string | null
           priority_score?: number
           status?: Database["public"]["Enums"]["partner_status"]
+          teamleader_connection_config?: Json
           updated_at?: string
           user_id?: string | null
           webhook_url?: string | null

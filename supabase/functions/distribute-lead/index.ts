@@ -1,11 +1,29 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
+  buildTeamleaderRequestPreview,
+  buildTeamleaderAccountConflictMessage,
   deliverLeadToTeamleader,
+  extractTeamleaderConnectionConfig,
+  findTeamleaderAccountConflict,
+  markTeamleaderConnectionHealthy,
+  markTeamleaderConnectionConflict,
+  markTeamleaderConnectionIssue,
+  mergeTeamleaderConfigs,
   mergeTeamleaderTokenData,
   parseTeamleaderConfig,
   refreshTeamleaderToken,
+  resolveTeamleaderConnectionConfig,
   serializeTeamleaderConfig,
+  withTeamleaderTokenIdentity,
 } from "../_shared/teamleader.ts";
+import { screenLeadQuality } from "../_shared/lead-quality.ts";
+import { getPortalTestMode } from "../_shared/portal-test-mode.ts";
+import { buildDeliveryLeadPayload } from "../_shared/delivery-payload.ts";
+import { buildLeadEmailPreview } from "../_shared/lead-email.ts";
+import { reportAppError } from "../_shared/error-monitoring.ts";
+import { partnerCanReceiveLeads } from "../_shared/partner-status.ts";
+import { getCoverageState, normalizeRoutingPostcode } from "../../../src/lib/postcode-routing.ts";
+import { filterWebhookLeadPayload } from "../../../src/lib/webhook-config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,41 +33,183 @@ const corsHeaders = {
 
 // Normalize phone for cross-product dedup matching
 function normalizePhone(phone: string): string {
-  let p = phone.replace(/[\s\-\(\)\.]/g, "");
+  let p = phone.replace(/[\s\-().]/g, "");
   if (p.startsWith("+31")) p = "0" + p.slice(3);
   if (p.startsWith("0031")) p = "0" + p.slice(4);
   return p;
 }
 
+async function rejectLeadWithReason(
+  supabase: ReturnType<typeof createClient>,
+  leadId: string,
+  rejectionReason: string,
+) {
+  await supabase
+    .from("leads")
+    .update({ rejection_reason: rejectionReason, status: "rejected" })
+    .eq("id", leadId);
+}
+
+async function updatePartnerTeamleaderConnectionConfig(
+  supabase: ReturnType<typeof createClient>,
+  partnerId: string,
+  config: ReturnType<typeof parseTeamleaderConfig>,
+) {
+  const { error } = await supabase
+    .from("partners")
+    .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
+    .eq("id", partnerId);
+
+  if (error) throw error;
+}
+
 async function getTeamleaderAccessToken(
   supabase: ReturnType<typeof createClient>,
-  partnerProductId: string,
-  teamleaderConfig: unknown,
+  partnerId: string,
+  partnerConnectionConfig: unknown,
+  teamleaderDeliveryConfig: unknown,
 ) {
-  let config = parseTeamleaderConfig(teamleaderConfig);
+  const deliveryConfig = parseTeamleaderConfig(teamleaderDeliveryConfig);
+  let config = resolveTeamleaderConnectionConfig(partnerConnectionConfig, teamleaderDeliveryConfig);
+  if (config.health_status === "account_conflict") {
+    throw new Error(config.last_token_error ?? "Teamleader-accountconflict: deze account is al gekoppeld aan een andere partner.");
+  }
+  const checkedAt = new Date().toISOString();
   const expiresAt = config.token_expires_at ? new Date(config.token_expires_at).getTime() : 0;
   const needsRefresh = Boolean(config.refresh_token) && (!config.access_token || !expiresAt || expiresAt <= Date.now() + 60_000);
+  let refreshedAt: string | null = null;
 
   if (needsRefresh) {
-    const refreshed = await refreshTeamleaderToken(config);
-    config = {
-      ...mergeTeamleaderTokenData(config, refreshed),
-      connected_at: config.connected_at ?? new Date().toISOString(),
-    };
-
-    const { error } = await supabase
-      .from("partner_products")
-      .update({ teamleader_config: serializeTeamleaderConfig(config) })
-      .eq("id", partnerProductId);
-
-    if (error) throw error;
+    try {
+      const refreshed = await refreshTeamleaderToken(config);
+      refreshedAt = new Date().toISOString();
+      config = markTeamleaderConnectionHealthy(
+        {
+          ...mergeTeamleaderTokenData(config, refreshed),
+          connected_at: config.connected_at ?? refreshedAt,
+        },
+        { checkedAt, refreshedAt },
+      );
+      await updatePartnerTeamleaderConnectionConfig(supabase, partnerId, config);
+    } catch (error) {
+      await updatePartnerTeamleaderConnectionConfig(
+        supabase,
+        partnerId,
+        markTeamleaderConnectionIssue(config, error, checkedAt),
+      );
+      throw error;
+    }
   }
 
   if (!config.access_token) {
     throw new Error("Teamleader is nog niet verbonden");
   }
 
-  return { accessToken: config.access_token, config };
+  const resolvedConfig = withTeamleaderTokenIdentity(config);
+
+  if (resolvedConfig.account_uuid !== config.account_uuid || resolvedConfig.user_uuid !== config.user_uuid) {
+    await updatePartnerTeamleaderConnectionConfig(supabase, partnerId, resolvedConfig);
+  }
+
+  if (resolvedConfig.account_uuid) {
+    const conflict = await findTeamleaderAccountConflict(supabase, partnerId, resolvedConfig.account_uuid);
+    if (conflict) {
+      const conflictConfig = markTeamleaderConnectionConflict(resolvedConfig, conflict, checkedAt);
+      await updatePartnerTeamleaderConnectionConfig(supabase, partnerId, conflictConfig);
+      throw new Error(buildTeamleaderAccountConflictMessage(conflict));
+    }
+  }
+
+  const healthyConfig = markTeamleaderConnectionHealthy(resolvedConfig, { checkedAt, refreshedAt });
+  if (
+    healthyConfig.health_status !== resolvedConfig.health_status ||
+    healthyConfig.last_token_check_at !== resolvedConfig.last_token_check_at ||
+    healthyConfig.last_token_error !== resolvedConfig.last_token_error ||
+    healthyConfig.last_token_error_at !== resolvedConfig.last_token_error_at ||
+    healthyConfig.last_token_refresh_at !== resolvedConfig.last_token_refresh_at ||
+    healthyConfig.reauth_required_at !== resolvedConfig.reauth_required_at
+  ) {
+    await updatePartnerTeamleaderConnectionConfig(supabase, partnerId, healthyConfig);
+  }
+
+  return { accessToken: healthyConfig.access_token!, config: mergeTeamleaderConfigs(healthyConfig, deliveryConfig) };
+}
+
+async function insertDeliveryLog(
+  supabase: ReturnType<typeof createClient>,
+  payload: Record<string, unknown>,
+) {
+  const { error } = await supabase.from("delivery_logs").insert(payload);
+  if (!error) return;
+
+  if ("response_body" in payload && typeof error.message === "string" && error.message.includes("response_body")) {
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.response_body;
+
+    const { error: fallbackError } = await supabase.from("delivery_logs").insert(fallbackPayload);
+    if (!fallbackError) {
+      console.warn("delivery_logs.response_body ontbreekt; log bewaard zonder response preview");
+      return;
+    }
+
+    console.error("Delivery log fallback insert failed:", fallbackError);
+    return;
+  }
+
+  console.error("Delivery log insert failed:", error);
+}
+
+async function fetchPartnerRegionsForProduct(
+  supabase: ReturnType<typeof createClient>,
+  partnerIds: string[],
+  product: string,
+) {
+  const pageSize = 1000;
+  const combined: Array<{
+    is_blacklisted: boolean;
+    partner_id: string;
+    postcode_prefix: string;
+    product: string | null;
+  }> = [];
+
+  const loadAll = async (queryFactory: (from: number, to: number) => ReturnType<typeof supabase.from>) => {
+    let from = 0;
+
+    while (true) {
+      const to = from + pageSize - 1;
+      const { data, error } = await queryFactory(from, to);
+      if (error) throw error;
+
+      const rows = data ?? [];
+      combined.push(...rows);
+
+      if (rows.length < pageSize) {
+        break;
+      }
+
+      from += pageSize;
+    }
+  };
+
+  await loadAll((from, to) =>
+    supabase
+      .from("partner_regions")
+      .select("partner_id, product, is_blacklisted, postcode_prefix")
+      .in("partner_id", partnerIds)
+      .eq("product", product)
+      .range(from, to),
+  );
+
+  await loadAll((from, to) =>
+    supabase
+      .from("partner_regions")
+      .select("partner_id, product, is_blacklisted, postcode_prefix")
+      .in("partner_id", partnerIds)
+      .is("product", null)
+      .range(from, to),
+  );
+
+  return combined;
 }
 
 Deno.serve(async (req) => {
@@ -63,12 +223,26 @@ Deno.serve(async (req) => {
   );
 
   try {
-    const { lead_id } = await req.json();
+    const { lead_id, force_retry_rejected } = await req.json();
     if (!lead_id) {
       return new Response(JSON.stringify({ error: "lead_id is required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    const testMode = await getPortalTestMode(supabase);
+    if (testMode.enabled) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          skipped_test_mode: true,
+          distributed: 0,
+          partners: [],
+          message: "Portaal staat in testmodus; leads worden niet doorgestuurd naar klanten.",
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // 1. Fetch the lead
@@ -85,14 +259,39 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (lead.status !== "new") {
+    const allowRejectedRetry = force_retry_rejected === true && lead.status === "rejected";
+
+    if (lead.status !== "new" && !allowRejectedRetry) {
       return new Response(
         JSON.stringify({ error: "Lead is already processed", status: lead.status }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const postcode4 = lead.postcode.substring(0, 4);
+    let screenedLead = lead;
+    if (!lead.quality_checked_at || lead.quality_status === "pending") {
+      const screening = await screenLeadQuality({
+        lead,
+        supabase,
+        triggerSource: "distribute_lead",
+      });
+      screenedLead = screening.lead as typeof lead;
+    }
+
+    if (screenedLead.quality_block_distribution) {
+      return new Response(
+        JSON.stringify({
+          distributed: 0,
+          error: "Leadkwaliteit blokkeert distributie",
+          quality_score: screenedLead.quality_score,
+          quality_status: screenedLead.quality_status,
+          quality_summary: screenedLead.quality_summary,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const postcode4 = normalizeRoutingPostcode(lead.postcode);
 
     // 2. Fetch routing rules — prefer product-specific rule, fallback to generic
     const { data: allRules } = await supabase
@@ -131,25 +330,46 @@ Deno.serve(async (req) => {
     // 4. Find matching partners via partner_products (product match)
     const { data: matchingProducts } = await supabase
       .from("partner_products")
-      .select("*, partners:partner_id (id, name, status)")
+      .select("*, partners:partner_id (id, name, status, teamleader_connection_config)")
       .eq("product", lead.product);
 
     if (!matchingProducts?.length) {
-      await supabase.from("leads").update({ status: "rejected" }).eq("id", lead_id);
+      const rejectionReason = "Geen partners gevonden voor dit product.";
+      await rejectLeadWithReason(supabase, lead_id, rejectionReason);
       return new Response(
-        JSON.stringify({ error: "No partners found for this product", distributed: 0 }),
+        JSON.stringify({ error: "No partners found for this product", distributed: 0, rejection_reason: rejectionReason }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const statusEligibleProducts = matchingProducts.filter((pp) => {
+      const partner = pp.partners as any;
+      return partnerCanReceiveLeads(partner?.status);
+    });
+
+    if (!statusEligibleProducts.length) {
+      const rejectionReason = "Geen actieve partners beschikbaar voor dit product.";
+      await rejectLeadWithReason(supabase, lead_id, rejectionReason);
+      return new Response(
+        JSON.stringify({ error: "No active partners available for this product", distributed: 0, rejection_reason: rejectionReason }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     // Filter to active partners only, not already assigned
-    const activeProducts = matchingProducts.filter((pp) => {
-      const partner = pp.partners as any;
-      return partner?.status === "active" && !alreadyAssigned.has(pp.partner_id);
-    });
+    const activeProducts = statusEligibleProducts.filter((pp) => !alreadyAssigned.has(pp.partner_id));
+
+    if (!activeProducts.length) {
+      const rejectionReason = "Alle actieve partners voor dit product kregen deze lead al eerder toegewezen.";
+      await rejectLeadWithReason(supabase, lead_id, rejectionReason);
+      return new Response(
+        JSON.stringify({ error: "No unassigned active partners available for this lead", distributed: 0, rejection_reason: rejectionReason }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // 5. Cross-product dedup: exclude partners who already got this person for another product
-    let crossProductExcluded = new Set<string>();
+    const crossProductExcluded = new Set<string>();
     if (crossProductDedup && (lead.email || lead.phone)) {
       // Find other leads from same person (matching email or normalized phone + same postcode)
       let relatedLeadIds: string[] = [];
@@ -199,36 +419,53 @@ Deno.serve(async (req) => {
       : activeProducts;
 
     // 6. Check postcode match via partner_regions
-    const { data: regions } = await supabase
-      .from("partner_regions")
-      .select("partner_id, is_blacklisted, postcode_prefix");
+    const regions = await fetchPartnerRegionsForProduct(
+      supabase,
+      afterCrossProduct.map((pp) => pp.partner_id),
+      lead.product,
+    );
 
-    const regionMap = new Map<string, { whitelisted: boolean; blacklisted: boolean }>();
-    regions?.forEach((r) => {
-      if (postcode4.startsWith(r.postcode_prefix)) {
-        const existing = regionMap.get(r.partner_id) ?? { whitelisted: false, blacklisted: false };
-        if (r.is_blacklisted) {
-          existing.blacklisted = true;
-        } else {
-          existing.whitelisted = true;
-        }
-        regionMap.set(r.partner_id, existing);
-      }
+    const regionsByPartner = new Map<string, Array<{
+      isBlacklisted: boolean;
+      postcodePrefix: string;
+      product: string | null;
+    }>>();
+
+    regions.forEach((region) => {
+      const existing = regionsByPartner.get(region.partner_id) ?? [];
+      existing.push({
+        isBlacklisted: region.is_blacklisted,
+        postcodePrefix: region.postcode_prefix,
+        product: region.product,
+      });
+      regionsByPartner.set(region.partner_id, existing);
     });
 
     // Partners must have a matching (non-blacklisted) region
     const regionFiltered = afterCrossProduct.filter((pp) => {
-      const region = regionMap.get(pp.partner_id);
-      return region && region.whitelisted && !region.blacklisted;
+      const partnerRegions = regionsByPartner.get(pp.partner_id) ?? [];
+      return getCoverageState({
+        leadPostcode: postcode4,
+        leadProduct: lead.product,
+        regions: partnerRegions,
+      }).matches;
     });
 
     if (!regionFiltered.length) {
-      await supabase.from("leads").update({ status: "rejected" }).eq("id", lead_id);
       const reason = crossProductExcluded.size > 0
         ? "No partners match (cross-product dedup excluded some)"
         : "No partners match postcode region";
+      const rejectionReason = crossProductExcluded.size > 0
+        ? "Geen partner matcht: cross-product dedup sloot de resterende partners uit."
+        : `Geen partner matcht postcode ${postcode4} binnen de ingestelde regio's voor ${lead.product}.`;
+      await rejectLeadWithReason(supabase, lead_id, rejectionReason);
       return new Response(
-        JSON.stringify({ error: reason, distributed: 0, cross_product_excluded: crossProductExcluded.size }),
+        JSON.stringify({
+          error: reason,
+          distributed: 0,
+          cross_product_excluded: crossProductExcluded.size,
+          rejection_reason: rejectionReason,
+        }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -289,8 +526,10 @@ Deno.serve(async (req) => {
     });
 
     if (!eligible.length) {
+      const rejectionReason = "Alle partners die product en regio matchen zitten aan hun limiet of in cooldown.";
+      await rejectLeadWithReason(supabase, lead_id, rejectionReason);
       return new Response(
-        JSON.stringify({ error: "All matching partners at capacity or in cooldown", distributed: 0 }),
+        JSON.stringify({ error: "All matching partners at capacity or in cooldown", distributed: 0, rejection_reason: rejectionReason }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -383,6 +622,15 @@ Deno.serve(async (req) => {
 
     if (insertErr) {
       console.error("Distribution insert error:", insertErr);
+      await reportAppError(supabase, {
+        context: { lead_id, product: lead.product },
+        error: insertErr,
+        functionName: "distribute-lead",
+        request: req,
+        severity: "error",
+        source: "edge-function",
+        title: "Distributies konden niet aangemaakt worden",
+      });
       return new Response(
         JSON.stringify({ error: "Failed to create distributions" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -401,24 +649,13 @@ Deno.serve(async (req) => {
     }
 
     // 12. Update lead status
-    await supabase.from("leads").update({ status: "distributed" }).eq("id", lead_id);
+    await supabase
+      .from("leads")
+      .update({ rejection_reason: null, status: "distributed" })
+      .eq("id", lead_id);
 
     // 13. Deliver via webhook and/or email if configured
-    const leadPayload = {
-      id: lead.id,
-      name: lead.name,
-      first_name: lead.first_name,
-      last_name: lead.last_name,
-      email: lead.email,
-      phone: lead.phone,
-      postcode: lead.postcode,
-      product: lead.product,
-      housing_data: lead.housing_data,
-      campaign_source: lead.campaign_source,
-      external_lead_id: lead.external_lead_id,
-      tracking_data: lead.tracking_data,
-      lead_source_id: lead.lead_source_id,
-    };
+    const leadPayload = buildDeliveryLeadPayload(lead);
 
     for (const pp of toDistribute) {
       const distRecord = inserted?.find((i) => i.partner_id === pp.partner_id);
@@ -430,14 +667,32 @@ Deno.serve(async (req) => {
       if (pp.webhook_url) {
         attemptedDelivery = true;
         try {
+          const webhookLeadPayload = filterWebhookLeadPayload(leadPayload as Record<string, unknown>, (pp as any).webhook_config);
           const res = await fetch(pp.webhook_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lead: leadPayload }),
+            body: JSON.stringify({ lead: webhookLeadPayload }),
           });
           if (res.ok) deliveredSuccessfully = true;
+          if (!res.ok) {
+            await reportAppError(supabase, {
+              context: {
+                distribution_id: distId ?? null,
+                lead_id,
+                partner_id: pp.partner_id,
+                response_status: res.status,
+                target_url: pp.webhook_url,
+              },
+              functionName: "distribute-lead",
+              request: req,
+              severity: "error",
+              source: "delivery",
+              tags: { channel: "webhook" },
+              title: "Webhook delivery gaf geen successtatus",
+            });
+          }
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "webhook",
               status: res.ok ? "success" : "failed",
@@ -448,8 +703,23 @@ Deno.serve(async (req) => {
           }
         } catch (e) {
           console.error(`Webhook failed for partner ${pp.partner_id}:`, e);
+          await reportAppError(supabase, {
+            context: {
+              distribution_id: distId ?? null,
+              lead_id,
+              partner_id: pp.partner_id,
+              target_url: pp.webhook_url,
+            },
+            error: e,
+            functionName: "distribute-lead",
+            request: req,
+            severity: "error",
+            source: "delivery",
+            tags: { channel: "webhook" },
+            title: "Webhook delivery crashte",
+          });
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "webhook",
               status: "failed",
@@ -465,6 +735,15 @@ Deno.serve(async (req) => {
       if (deliveryEmail) {
         attemptedDelivery = true;
         try {
+          const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
+          const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
+          const preview = buildLeadEmailPreview({
+            emailTemplateConfig: (pp as any).email_template_config,
+            fromEmail,
+            fromName,
+            lead: leadPayload as Record<string, unknown>,
+            to: deliveryEmail,
+          });
           const emailUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-lead-email`;
           const res = await fetch(emailUrl, {
             method: "POST",
@@ -472,24 +751,62 @@ Deno.serve(async (req) => {
               "Content-Type": "application/json",
               Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
             },
-            body: JSON.stringify({ to: deliveryEmail, lead: leadPayload }),
+            body: JSON.stringify({
+              to: deliveryEmail,
+              lead: leadPayload,
+              email_template_config: (pp as any).email_template_config,
+            }),
           });
           const result = await res.json().catch(() => ({}));
           if (res.ok) deliveredSuccessfully = true;
+          if (!res.ok) {
+            await reportAppError(supabase, {
+              context: {
+                delivery_email: deliveryEmail,
+                distribution_id: distId ?? null,
+                lead_id,
+                partner_id: pp.partner_id,
+                send_lead_email_result: result,
+                status_code: res.status,
+              },
+              functionName: "distribute-lead",
+              request: req,
+              severity: "error",
+              source: "delivery",
+              tags: { channel: "email" },
+              title: "Leadmail delivery gaf geen successtatus",
+            });
+          }
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "email",
               status: res.ok ? "success" : "failed",
               status_code: res.status,
               error_message: res.ok ? null : JSON.stringify(result),
+              response_body: res.ok ? JSON.stringify({ ...(typeof result === "object" && result ? result : {}), preview }) : null,
               target_url: deliveryEmail,
             });
           }
         } catch (e) {
           console.error(`Email delivery failed for partner ${pp.partner_id}:`, e);
+          await reportAppError(supabase, {
+            context: {
+              delivery_email: deliveryEmail,
+              distribution_id: distId ?? null,
+              lead_id,
+              partner_id: pp.partner_id,
+            },
+            error: e,
+            functionName: "distribute-lead",
+            request: req,
+            severity: "error",
+            source: "delivery",
+            tags: { channel: "email" },
+            title: "Leadmail delivery crashte",
+          });
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "email",
               status: "failed",
@@ -504,7 +821,17 @@ Deno.serve(async (req) => {
       if (teamleaderConfig.enabled) {
         attemptedDelivery = true;
         try {
-          const { accessToken, config } = await getTeamleaderAccessToken(supabase, pp.id, (pp as any).teamleader_config);
+          const { accessToken, config } = await getTeamleaderAccessToken(
+            supabase,
+            pp.partner_id,
+            (pp.partners as any)?.teamleader_connection_config,
+            (pp as any).teamleader_config,
+          );
+          const requestPreview = buildTeamleaderRequestPreview({
+            config,
+            lead: leadPayload,
+            partnerName: (pp.partners as any)?.name ?? pp.partner_id,
+          });
           const delivery = await deliverLeadToTeamleader({
             accessToken,
             config,
@@ -514,24 +841,50 @@ Deno.serve(async (req) => {
           deliveredSuccessfully = true;
 
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "teamleader",
               status: "success",
               response_body: JSON.stringify({
+                created_scopes: delivery.created_scopes,
                 contact_id: delivery.contact_id,
                 deal_id: delivery.deal_id,
+                request_preview: requestPreview,
               }),
               target_url: `teamleader:${config.account_email ?? "connected-account"}`,
             });
           }
         } catch (e) {
           console.error(`Teamleader delivery failed for partner ${pp.partner_id}:`, e);
+          await reportAppError(supabase, {
+            context: {
+              distribution_id: distId ?? null,
+              lead_id,
+              partner_id: pp.partner_id,
+            },
+            error: e,
+            functionName: "distribute-lead",
+            request: req,
+            severity: "error",
+            source: "delivery",
+            tags: { channel: "teamleader" },
+            title: "Teamleader delivery crashte",
+          });
           if (distId) {
-            await supabase.from("delivery_logs").insert({
+            await insertDeliveryLog(supabase, {
               distribution_id: distId,
               channel: "teamleader",
               status: "failed",
+              response_body: JSON.stringify({
+                request_preview: buildTeamleaderRequestPreview({
+                  config: mergeTeamleaderConfigs(
+                    resolveTeamleaderConnectionConfig((pp.partners as any)?.teamleader_connection_config, (pp as any).teamleader_config),
+                    parseTeamleaderConfig((pp as any).teamleader_config),
+                  ),
+                  lead: leadPayload,
+                  partnerName: (pp.partners as any)?.name ?? pp.partner_id,
+                }),
+              }),
               error_message: String(e),
               target_url: "teamleader",
             });
@@ -565,6 +918,14 @@ Deno.serve(async (req) => {
     );
   } catch (e) {
     console.error("Distribution error:", e);
+    await reportAppError(supabase, {
+      error: e,
+      functionName: "distribute-lead",
+      request: req,
+      severity: "error",
+      source: "edge-function",
+      title: "distribute-lead crashte onverwacht",
+    });
     return new Response(JSON.stringify({ error: "Internal error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

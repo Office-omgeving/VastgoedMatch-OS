@@ -15,9 +15,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { LogOut, AlertTriangle, CheckCircle, Clock, XCircle, FileText, Eye, Receipt, Sun, Moon } from "lucide-react";
+import { TeamleaderConfigDialog } from "@/components/partners/TeamleaderConfigDialog";
+import { getTeamleaderConnectionSummary } from "@/lib/teamleader-config";
+import type { Tables } from "@/integrations/supabase/types";
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
 import { BrandLogo } from "@/components/BrandLogo";
+
+type PartnerProductRow = Tables<"partner_products"> & {
+  partners?: Pick<Tables<"partners">, "contact_email" | "id" | "name" | "teamleader_connection_config" | "user_id"> | null;
+};
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -52,13 +59,14 @@ export default function PartnerPortal() {
   const { signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const { partnerId } = usePartnerRole();
+  const [teamleaderProduct, setTeamleaderProduct] = useState<PartnerProductRow | null>(null);
 
   const { data: partner } = useQuery({
     queryKey: ["portal-partner", partnerId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("partners")
-        .select("name")
+        .select("name, contact_email, user_id, teamleader_connection_config")
         .eq("id", partnerId!)
         .single();
       if (error) throw error;
@@ -101,6 +109,20 @@ export default function PartnerPortal() {
   const totalLeads = distributions?.length ?? 0;
   const pendingCredits = creditRequests?.filter((c) => c.status === "pending").length ?? 0;
   const approvedCredits = creditRequests?.filter((c) => c.status === "approved").length ?? 0;
+  const { data: products, isLoading: productsLoading } = useQuery({
+    queryKey: ["portal-partner-products", partnerId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("partner_products")
+        .select("id, partner_id, product, teamleader_config, partners:partner_id(id, name, contact_email, user_id, teamleader_connection_config)")
+        .eq("partner_id", partnerId!)
+        .order("product");
+
+      if (error) throw error;
+      return data as PartnerProductRow[];
+    },
+    enabled: !!partnerId,
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -131,6 +153,88 @@ export default function PartnerPortal() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Teamleader onboarding</CardTitle>
+            <CardDescription>
+              Verbind hier één keer Teamleader voor je partneraccount. Per sector kies je daarna alleen nog of delivery actief staat.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {productsLoading ? (
+              <div className="flex min-h-[100px] items-center justify-center">
+                <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            ) : !products?.length ? (
+              <p className="text-sm text-muted-foreground">Er zijn nog geen sectoren gekoppeld aan dit partneraccount.</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-lg border p-4">
+                  {(() => {
+                    const connection = getTeamleaderConnectionSummary(
+                      partner?.teamleader_connection_config ?? {},
+                      products[0]?.teamleader_config,
+                    );
+
+                    return (
+                      <>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-medium">Gedeelde Teamleader-koppeling</p>
+                            <p className="text-sm text-muted-foreground">
+                              {connection.accountName ?? "Nog geen Teamleader-account gekoppeld"}
+                            </p>
+                          </div>
+                          <Badge variant={connection.hasToken ? "default" : connection.hasCredentials ? "outline" : "secondary"}>
+                            {connection.hasToken ? "Verbonden" : connection.hasCredentials ? "Klaar om te verbinden" : "Nog niet ingesteld"}
+                          </Badge>
+                        </div>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                          Zodra deze koppeling verbonden is, gebruiken al je sectoren hieronder dezelfde Teamleader-account.
+                        </p>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  {products.map((product) => {
+                  const connection = getTeamleaderConnectionSummary(
+                    product.partners?.teamleader_connection_config ?? {},
+                    product.teamleader_config,
+                  );
+                  const config = (product.teamleader_config ?? {}) as Record<string, unknown>;
+                  const connected = connection.hasToken;
+                  const enabled = config.enabled === true;
+                  const accountName = connection.accountName ?? "";
+
+                  return (
+                    <div key={product.id} className="rounded-lg border p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-medium">{productLabels[product.product] ?? product.product}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {accountName || "Nog geen Teamleader-account gekoppeld"}
+                          </p>
+                        </div>
+                        <Badge variant={enabled ? connected ? "default" : "outline" : "secondary"}>
+                          {enabled ? connected ? "Verbonden" : "Nog niet verbonden" : "Uit"}
+                        </Badge>
+                      </div>
+                      <div className="mt-4 flex justify-end">
+                        <Button type="button" variant="outline" onClick={() => setTeamleaderProduct(product)}>
+                          Sectorinstellingen
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <Tabs defaultValue="leads">
           <TabsList>
             <TabsTrigger value="leads">Leads</TabsTrigger>
@@ -247,6 +351,14 @@ export default function PartnerPortal() {
           </TabsContent>
         </Tabs>
       </main>
+      <TeamleaderConfigDialog
+        limitedMode
+        open={Boolean(teamleaderProduct)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setTeamleaderProduct(null);
+        }}
+        product={teamleaderProduct}
+      />
     </div>
   );
 }

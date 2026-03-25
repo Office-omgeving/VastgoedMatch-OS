@@ -13,6 +13,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Download, Receipt, FileText, Eye, CreditCard, AlertTriangle, CalendarIcon } from "lucide-react";
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { nl } from "date-fns/locale";
+import { isDistributionBillingMigrationMissing } from "@/lib/distribution-billing";
 import { cn } from "@/lib/utils";
 
 const productLabels: Record<string, string> = {
@@ -37,8 +38,11 @@ interface PartnerInvoiceData {
   email: string | null;
   leads: DistributionLead[];
   approvedCredits: CreditInfo[];
+  nonQualifiedLeads: NonQualifiedInfo[];
   totalCents: number;
   creditCents: number;
+  nonPayableCents: number;
+  nonQualifiedCents: number;
   maxCreditPct: number;
   maxCreditReserveCents: number;
   netCents: number;
@@ -54,6 +58,9 @@ interface DistributionLead {
   lead_phone: string | null;
   lead_postcode: string;
   lead_product: string;
+  is_non_qualified: boolean;
+  non_qualified_at: string | null;
+  non_qualified_reason: string | null;
 }
 
 interface CreditInfo {
@@ -61,6 +68,14 @@ interface CreditInfo {
   reason: string;
   price_cents: number;
   lead_name: string;
+}
+
+interface NonQualifiedInfo {
+  distribution_id: string;
+  reason: string;
+  price_cents: number;
+  lead_name: string;
+  marked_at: string | null;
 }
 
 export default function Invoices() {
@@ -73,14 +88,21 @@ export default function Invoices() {
     queryKey: ["invoices-full", startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       // Fetch distributions with leads for period
+      const distributionSelectWithBilling = `
+        id, partner_id, price_cents, delivery_status, delivered_at, created_at,
+        is_non_qualified, non_qualified_reason, non_qualified_at,
+        partners:partner_id (id, name, contact_email),
+        leads:lead_id (name, email, phone, postcode, product)
+      `;
+      const distributionSelectFallback = `
+        id, partner_id, price_cents, delivery_status, delivered_at, created_at,
+        partners:partner_id (id, name, contact_email),
+        leads:lead_id (name, email, phone, postcode, product)
+      `;
       const [distResult, ppResult] = await Promise.all([
         supabase
           .from("distributions")
-          .select(`
-            id, partner_id, price_cents, delivery_status, delivered_at, created_at,
-            partners:partner_id (id, name, contact_email),
-            leads:lead_id (name, email, phone, postcode, product)
-          `)
+          .select(distributionSelectWithBilling)
           .gte("created_at", startDate.toISOString())
           .lte("created_at", endDate.toISOString())
           .eq("delivery_status", "delivered"),
@@ -88,8 +110,27 @@ export default function Invoices() {
           .from("partner_products")
           .select("partner_id, max_credit_percentage"),
       ]);
-      if (distResult.error) throw distResult.error;
-      const distributions = distResult.data;
+      let distributions = distResult.data;
+      if (distResult.error) {
+        if (!isDistributionBillingMigrationMissing(distResult.error.message)) {
+          throw distResult.error;
+        }
+
+        const fallbackResult = await supabase
+          .from("distributions")
+          .select(distributionSelectFallback)
+          .gte("created_at", startDate.toISOString())
+          .lte("created_at", endDate.toISOString())
+          .eq("delivery_status", "delivered");
+
+        if (fallbackResult.error) throw fallbackResult.error;
+        distributions = (fallbackResult.data ?? []).map((distribution) => ({
+          ...distribution,
+          is_non_qualified: false,
+          non_qualified_reason: null,
+          non_qualified_at: null,
+        }));
+      }
 
       // Build max credit % map per partner (highest across products)
       const maxCreditMap = new Map<string, number>();
@@ -127,8 +168,11 @@ export default function Invoices() {
             email: partner.contact_email,
             leads: [],
             approvedCredits: [],
+            nonQualifiedLeads: [],
             totalCents: 0,
             creditCents: 0,
+            nonPayableCents: 0,
+            nonQualifiedCents: 0,
             maxCreditPct: maxCreditMap.get(d.partner_id) ?? 15,
             maxCreditReserveCents: 0,
             netCents: 0,
@@ -146,12 +190,18 @@ export default function Invoices() {
           lead_phone: lead?.phone ?? null,
           lead_postcode: lead?.postcode ?? "",
           lead_product: lead?.product ?? "",
+          is_non_qualified: d.is_non_qualified,
+          non_qualified_at: d.non_qualified_at,
+          non_qualified_reason: d.non_qualified_reason,
         };
 
         entry.leads.push(leadRow);
         entry.totalCents += d.price_cents;
 
-        if (creditSet.has(d.id)) {
+        const isCredited = creditSet.has(d.id);
+        const isNonQualified = d.is_non_qualified;
+
+        if (isCredited) {
           entry.creditCents += d.price_cents;
           entry.approvedCredits.push({
             distribution_id: d.id,
@@ -160,13 +210,28 @@ export default function Invoices() {
             lead_name: lead?.name ?? "Onbekend",
           });
         }
+
+        if (isNonQualified) {
+          entry.nonQualifiedCents += d.price_cents;
+          entry.nonQualifiedLeads.push({
+            distribution_id: d.id,
+            reason: d.non_qualified_reason ?? "",
+            price_cents: d.price_cents,
+            lead_name: lead?.name ?? "Onbekend",
+            marked_at: d.non_qualified_at,
+          });
+        }
+
+        if (isCredited || isNonQualified) {
+          entry.nonPayableCents += d.price_cents;
+        }
       });
 
       // Calculate max credit reserve and net
       grouped.forEach((v) => {
         v.maxCreditReserveCents = Math.round(v.totalCents * v.maxCreditPct / 100);
-        // Approved credits count toward the reserve, so deduct the higher of the two
-        const effectiveDeduction = Math.max(v.creditCents, v.maxCreditReserveCents);
+        // Niet-gekwalificeerde leads en goedgekeurde credits zijn beide niet factureerbaar.
+        const effectiveDeduction = Math.max(v.nonPayableCents, v.maxCreditReserveCents);
         v.netCents = v.totalCents - effectiveDeduction;
       });
 
@@ -176,16 +241,17 @@ export default function Invoices() {
 
   const totalGross = partnerInvoices?.reduce((s, p) => s + p.totalCents, 0) ?? 0;
   const totalCredits = partnerInvoices?.reduce((s, p) => s + p.creditCents, 0) ?? 0;
+  const totalNonQualified = partnerInvoices?.reduce((s, p) => s + p.nonQualifiedCents, 0) ?? 0;
   const totalReserve = partnerInvoices?.reduce((s, p) => s + p.maxCreditReserveCents, 0) ?? 0;
   const totalNet = partnerInvoices?.reduce((s, p) => s + p.netCents, 0) ?? 0;
   const totalLeads = partnerInvoices?.reduce((s, p) => s + p.leads.length, 0) ?? 0;
 
   const exportSummaryCSV = () => {
     if (!partnerInvoices?.length) return;
-    const header = "Partner,Email,Leads,Bruto,Crediteringen,Max Credit %,Credit Reserve,Netto\n";
+    const header = "Partner,Email,Leads,Bruto,Crediteringen,Niet gekwalificeerd,Max Credit %,Credit Reserve,Netto\n";
     const rows = partnerInvoices
       .map((p) =>
-        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
+        `"${p.name}","${p.email || ""}",${p.leads.length},${(p.totalCents / 100).toFixed(2)},${(p.creditCents / 100).toFixed(2)},${(p.nonQualifiedCents / 100).toFixed(2)},${p.maxCreditPct}%,${(p.maxCreditReserveCents / 100).toFixed(2)},${(p.netCents / 100).toFixed(2)}`
       )
       .join("\n");
     downloadCSV(header + rows, `facturatie-overzicht-${format(startDate, "yyyy-MM-dd")}-${format(endDate, "yyyy-MM-dd")}.csv`);
@@ -193,10 +259,12 @@ export default function Invoices() {
 
   const exportPartnerLeadsCSV = (p: PartnerInvoiceData) => {
     const creditedIds = new Set(p.approvedCredits.map((c) => c.distribution_id));
-    const header = "Datum,Naam,Email,Telefoon,Postcode,Product,Bedrag,Gecrediteerd\n";
+    const nonQualifiedIds = new Set(p.nonQualifiedLeads.map((entry) => entry.distribution_id));
+    const nonQualifiedReasonMap = new Map(p.nonQualifiedLeads.map((entry) => [entry.distribution_id, entry.reason]));
+    const header = "Datum,Naam,Email,Telefoon,Postcode,Product,Bedrag,Gecrediteerd,Niet gekwalificeerd,Reden\n";
     const rows = p.leads
       .map((l) =>
-        `"${format(new Date(l.created_at), "dd-MM-yyyy")}","${l.lead_name}","${l.lead_email || ""}","${l.lead_phone || ""}","${l.lead_postcode}","${productLabels[l.lead_product] || l.lead_product}",${(l.price_cents / 100).toFixed(2)},${creditedIds.has(l.distribution_id) ? "Ja" : "Nee"}`
+        `"${format(new Date(l.created_at), "dd-MM-yyyy")}","${l.lead_name}","${l.lead_email || ""}","${l.lead_phone || ""}","${l.lead_postcode}","${productLabels[l.lead_product] || l.lead_product}",${(l.price_cents / 100).toFixed(2)},${creditedIds.has(l.distribution_id) ? "Ja" : "Nee"},${nonQualifiedIds.has(l.distribution_id) ? "Ja" : "Nee"},"${nonQualifiedReasonMap.get(l.distribution_id) || ""}"`
       )
       .join("\n");
     downloadCSV(header + rows, `leads-${p.name.replace(/\s+/g, "-")}-${format(startDate, "yyyy-MM-dd")}.csv`);
@@ -207,7 +275,7 @@ export default function Invoices() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Facturatie</h1>
-          <p className="text-muted-foreground">Factuuroverzichten per partner met lead-details en crediteringen</p>
+          <p className="text-muted-foreground">Factuuroverzichten per partner met lead-details, crediteringen en niet-gekwalificeerde leads</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Popover>
@@ -261,7 +329,7 @@ export default function Invoices() {
 
         <TabsContent value="facturatie" className="space-y-4">
           {/* Summary cards */}
-          <div className="grid gap-4 md:grid-cols-5">
+          <div className="grid gap-4 md:grid-cols-6">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Bruto Omzet</CardTitle>
@@ -280,6 +348,16 @@ export default function Invoices() {
               <CardContent>
                 <div className="text-2xl font-bold text-destructive">-€{(totalCredits / 100).toFixed(2)}</div>
                 <p className="text-xs text-muted-foreground">goedgekeurd</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Niet gekwalificeerd</CardTitle>
+                <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-destructive">-€{(totalNonQualified / 100).toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">niet te betalen</p>
               </CardContent>
             </Card>
             <Card>
@@ -336,6 +414,7 @@ export default function Invoices() {
                       <TableHead className="text-right">Leads</TableHead>
                       <TableHead className="text-right">Bruto</TableHead>
                       <TableHead className="text-right">Credits</TableHead>
+                      <TableHead className="text-right">Niet gekw.</TableHead>
                       <TableHead className="text-right">Max %</TableHead>
                       <TableHead className="text-right">Reserve</TableHead>
                       <TableHead className="text-right">Netto</TableHead>
@@ -356,6 +435,13 @@ export default function Invoices() {
                         <TableCell className="text-right">
                           {p.creditCents > 0 ? (
                             <span className="text-destructive">-€{(p.creditCents / 100).toFixed(2)}</span>
+                          ) : (
+                            <span className="text-muted-foreground">€0,00</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {p.nonQualifiedCents > 0 ? (
+                            <span className="text-destructive">-€{(p.nonQualifiedCents / 100).toFixed(2)}</span>
                           ) : (
                             <span className="text-muted-foreground">€0,00</span>
                           )}
@@ -417,6 +503,7 @@ function PartnerInvoiceDetail({
   onDownload: () => void;
 }) {
   const creditedIds = new Set(partner.approvedCredits.map((c) => c.distribution_id));
+  const nonQualifiedIds = new Set(partner.nonQualifiedLeads.map((entry) => entry.distribution_id));
 
   return (
     <Dialog open onOpenChange={() => onClose()}>
@@ -431,7 +518,7 @@ function PartnerInvoiceDetail({
         <div className="space-y-6">
           {/* Invoice summary */}
           <Card className="bg-muted/30">
-            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-5">
+            <CardContent className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-6">
               <div>
                 <p className="text-xs text-muted-foreground">Periode</p>
                 <p className="font-medium capitalize">{periodLabel}</p>
@@ -448,6 +535,12 @@ function PartnerInvoiceDetail({
                 <p className="text-xs text-muted-foreground">Crediteringen</p>
                 <p className="font-medium text-destructive">
                   {partner.creditCents > 0 ? `-€${(partner.creditCents / 100).toFixed(2)}` : "€0,00"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Niet gekwalificeerd</p>
+                <p className="font-medium text-destructive">
+                  {partner.nonQualifiedCents > 0 ? `-€${(partner.nonQualifiedCents / 100).toFixed(2)}` : "€0,00"}
                 </p>
               </div>
               <div>
@@ -492,6 +585,34 @@ function PartnerInvoiceDetail({
             </div>
           )}
 
+          {partner.nonQualifiedLeads.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-muted-foreground">Niet gekwalificeerde leads ({partner.nonQualifiedLeads.length})</h3>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Lead</TableHead>
+                    <TableHead>Reden</TableHead>
+                    <TableHead>Gemarkeerd op</TableHead>
+                    <TableHead className="text-right">Bedrag</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {partner.nonQualifiedLeads.map((entry) => (
+                    <TableRow key={`non-qualified-${entry.distribution_id}`}>
+                      <TableCell>{entry.lead_name}</TableCell>
+                      <TableCell className="max-w-[360px] text-sm text-muted-foreground">{entry.reason || "—"}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {entry.marked_at ? format(new Date(entry.marked_at), "dd-MM-yyyy HH:mm") : "—"}
+                      </TableCell>
+                      <TableCell className="text-right text-destructive">-€{(entry.price_cents / 100).toFixed(2)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
           {/* All leads */}
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -515,7 +636,10 @@ function PartnerInvoiceDetail({
                 </TableHeader>
                 <TableBody>
                   {partner.leads.map((l) => (
-                    <TableRow key={l.distribution_id} className={creditedIds.has(l.distribution_id) ? "opacity-60 line-through" : ""}>
+                    <TableRow
+                      key={l.distribution_id}
+                      className={creditedIds.has(l.distribution_id) || nonQualifiedIds.has(l.distribution_id) ? "opacity-60 line-through" : ""}
+                    >
                       <TableCell className="text-xs">{format(new Date(l.created_at), "dd-MM-yyyy")}</TableCell>
                       <TableCell className="font-medium">{l.lead_name}</TableCell>
                       <TableCell>{l.lead_postcode}</TableCell>
@@ -525,7 +649,16 @@ function PartnerInvoiceDetail({
                       <TableCell className="text-xs text-muted-foreground">{l.lead_phone || l.lead_email || "—"}</TableCell>
                       <TableCell className="text-right">€{(l.price_cents / 100).toFixed(2)}</TableCell>
                       <TableCell>
-                        {creditedIds.has(l.distribution_id) ? (
+                        {l.is_non_qualified ? (
+                          <div className="space-y-1">
+                            <Badge variant="destructive" className="text-xs">Niet gekwalificeerd</Badge>
+                            {l.non_qualified_reason ? (
+                              <div className="max-w-[240px] truncate text-xs text-muted-foreground" title={l.non_qualified_reason}>
+                                {l.non_qualified_reason}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : creditedIds.has(l.distribution_id) ? (
                           <Badge variant="destructive" className="text-xs">Gecrediteerd</Badge>
                         ) : (
                           <Badge variant="default" className="text-xs">Factureerbaar</Badge>

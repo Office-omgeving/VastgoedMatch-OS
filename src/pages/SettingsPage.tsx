@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import SectorStrategyCard from "@/components/settings/SectorStrategyCard";
+import LeadScreeningTesterCard from "@/components/settings/LeadScreeningTesterCard";
 import LeadSourcesCard from "@/components/settings/LeadSourcesCard";
 
 const productLabels: Record<string, string> = {
@@ -51,6 +52,7 @@ export default function SettingsPage() {
         <p className="text-muted-foreground">Beheer routing rules en platform instellingen</p>
       </div>
       <LeadSourcesCard />
+      <LeadScreeningTesterCard />
       <CreditSettingsCard />
       <SectorStrategyCard />
       <RoutingRulesTab />

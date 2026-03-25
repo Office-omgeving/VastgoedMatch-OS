@@ -1,16 +1,11 @@
+import { buildLeadEmailPreview } from "../_shared/lead-email.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { reportAppError } from "../_shared/error-monitoring.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
-
-const productLabels: Record<string, string> = {
-  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
-  gevelwerken: "Gevelwerken",
-  dakwerken: "Dakwerken",
-  ramen_en_deuren: "Ramen & Deuren",
-  vochtbestrijding: "Vochtbestrijding",
-  vastgoed: "Vastgoed",
 };
 
 Deno.serve(async (req) => {
@@ -19,7 +14,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { to, lead } = await req.json();
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    const { to, lead, email_template_config } = await req.json();
 
     if (!to || !lead) {
       return new Response(JSON.stringify({ error: "to and lead are required" }), {
@@ -32,34 +31,27 @@ Deno.serve(async (req) => {
     const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
     const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
     if (!resendKey) {
+      await reportAppError(supabase, {
+        context: { to },
+        functionName: "send-lead-email",
+        request: req,
+        severity: "error",
+        source: "edge-function",
+        title: "RESEND_API_KEY ontbreekt voor leadmail",
+      });
       return new Response(JSON.stringify({ error: "RESEND_API_KEY not configured" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const productLabel = productLabels[lead.product] || lead.product;
-    const housingData = lead.housing_data || {};
 
-    const htmlBody = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #333; border-bottom: 2px solid #22c55e; padding-bottom: 8px;">Nieuwe Lead Ontvangen</h2>
-        <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-          <tr><td style="padding: 8px; font-weight: bold; color: #555; width: 140px;">Naam</td><td style="padding: 8px;">${lead.name}</td></tr>
-          <tr style="background: #f9f9f9;"><td style="padding: 8px; font-weight: bold; color: #555;">E-mail</td><td style="padding: 8px;">${lead.email || "—"}</td></tr>
-          <tr><td style="padding: 8px; font-weight: bold; color: #555;">Telefoon</td><td style="padding: 8px;">${lead.phone || "—"}</td></tr>
-          <tr style="background: #f9f9f9;"><td style="padding: 8px; font-weight: bold; color: #555;">Postcode</td><td style="padding: 8px;">${lead.postcode}</td></tr>
-          <tr><td style="padding: 8px; font-weight: bold; color: #555;">Sector</td><td style="padding: 8px;">${productLabel}</td></tr>
-          <tr style="background: #f9f9f9;"><td style="padding: 8px; font-weight: bold; color: #555;">Bron</td><td style="padding: 8px;">${lead.campaign_source || "—"}</td></tr>
-        </table>
-        ${Object.keys(housingData).length > 0 ? `
-          <h3 style="color: #555; margin-top: 20px;">Woninggegevens</h3>
-          <table style="width: 100%; border-collapse: collapse;">
-            ${Object.entries(housingData).map(([k, v]) => `<tr><td style="padding: 6px; font-weight: bold; color: #555; width: 140px;">${k}</td><td style="padding: 6px;">${v}</td></tr>`).join("")}
-          </table>
-        ` : ""}
-        <p style="margin-top: 24px; font-size: 12px; color: #999;">Dit bericht is automatisch verzonden.</p>
-      </div>
-    `;
+    const preview = buildLeadEmailPreview({
+      emailTemplateConfig: email_template_config,
+      fromEmail,
+      fromName,
+      lead,
+      to,
+    });
 
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -68,10 +60,10 @@ Deno.serve(async (req) => {
         Authorization: `Bearer ${resendKey}`,
       },
       body: JSON.stringify({
-        from: `${fromName} <${fromEmail}>`,
-        to: [to],
-        subject: `Nieuwe lead: ${lead.name} — ${productLabel}`,
-        html: htmlBody,
+        from: preview.from,
+        to: preview.to,
+        subject: preview.subject,
+        html: preview.html,
       }),
     });
 
@@ -79,6 +71,18 @@ Deno.serve(async (req) => {
 
     if (!res.ok) {
       console.error("Resend error:", result);
+      await reportAppError(supabase, {
+        context: {
+          resend_result: result,
+          to,
+        },
+        functionName: "send-lead-email",
+        request: req,
+        severity: "error",
+        source: "delivery",
+        tags: { channel: "email" },
+        title: "Leadmail verzenden via Resend mislukt",
+      });
       return new Response(JSON.stringify({ error: "Email send failed", details: result }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -91,6 +95,18 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     console.error("Send lead email error:", e);
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    await reportAppError(supabase, {
+      error: e,
+      functionName: "send-lead-email",
+      request: req,
+      severity: "error",
+      source: "edge-function",
+      title: "send-lead-email crashte onverwacht",
+    });
     return new Response(JSON.stringify({ error: "Internal error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

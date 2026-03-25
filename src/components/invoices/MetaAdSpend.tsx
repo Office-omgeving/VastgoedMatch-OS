@@ -16,6 +16,8 @@ import { toast } from "sonner";
 import { format, eachDayOfInterval, isSameDay, isWithinInterval, startOfDay, differenceInDays, addDays } from "date-fns";
 import { nl } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import MetaCostConnectionCard from "@/components/invoices/MetaCostConnectionCard";
+import type { Database } from "@/integrations/supabase/types";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -43,6 +45,22 @@ interface AdSpendEntry {
   notes: string | null;
 }
 
+interface MetaCampaignSpendRow {
+  campaign_id: string;
+  campaign_name: string | null;
+  lead_source_id: string;
+  lead_sources: { name: string | null } | null;
+  product: string;
+  spend_cents: number;
+  spend_date: string;
+}
+
+interface DistributionRevenueRow {
+  id: string;
+  leads: { product: Database["public"]["Enums"]["product_type"] | null } | null;
+  price_cents: number;
+}
+
 export default function MetaAdSpend({ startDate, endDate }: Props) {
   const queryClient = useQueryClient();
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -63,6 +81,21 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
     },
   });
 
+  const { data: syncedSpendEntries } = useQuery({
+    queryKey: ["meta-campaign-spend", startDate.toISOString(), endDate.toISOString()],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("meta_campaign_spend")
+        .select("campaign_id, campaign_name, lead_source_id, product, spend_cents, spend_date, lead_sources:lead_source_id (name)")
+        .gte("spend_date", format(startDate, "yyyy-MM-dd"))
+        .lte("spend_date", format(endDate, "yyyy-MM-dd"))
+        .order("spend_date", { ascending: false });
+
+      if (error) throw error;
+      return (data ?? []) as MetaCampaignSpendRow[];
+    },
+  });
+
   // Fetch revenue per product
   const { data: revenueData } = useQuery({
     queryKey: ["revenue-by-product", startDate.toISOString(), endDate.toISOString()],
@@ -75,7 +108,8 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         .eq("delivery_status", "delivered");
       if (error) throw error;
 
-      const ids = distWithIds?.map((d: any) => d.id) ?? [];
+      const typedDistributions = (distWithIds ?? []) as DistributionRevenueRow[];
+      const ids = typedDistributions.map((distribution) => distribution.id);
       let creditedDistIds = new Set<string>();
       if (ids.length > 0) {
         const { data: credits } = await supabase
@@ -87,14 +121,14 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
       }
 
       const revenueByProduct: Record<string, { gross: number; leads: number; credits: number }> = {};
-      distWithIds?.forEach((d: any) => {
-        const product = (d.leads as any)?.product;
+      typedDistributions.forEach((distribution) => {
+        const product = distribution.leads?.product;
         if (!product) return;
         if (!revenueByProduct[product]) revenueByProduct[product] = { gross: 0, leads: 0, credits: 0 };
-        revenueByProduct[product].gross += d.price_cents;
+        revenueByProduct[product].gross += distribution.price_cents;
         revenueByProduct[product].leads += 1;
-        if (creditedDistIds.has(d.id)) {
-          revenueByProduct[product].credits += d.price_cents;
+        if (creditedDistIds.has(distribution.id)) {
+          revenueByProduct[product].credits += distribution.price_cents;
         }
       });
       return revenueByProduct;
@@ -114,13 +148,29 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
   });
 
   // Aggregate spend per product
-  const spendByProduct = useMemo(() => {
+  const manualSpendByProduct = useMemo(() => {
     const map: Record<string, number> = {};
     adSpendEntries?.forEach((e) => {
       map[e.product] = (map[e.product] ?? 0) + e.spend_cents;
     });
     return map;
   }, [adSpendEntries]);
+
+  const syncedSpendByProduct = useMemo(() => {
+    const map: Record<string, number> = {};
+    syncedSpendEntries?.forEach((entry) => {
+      map[entry.product] = (map[entry.product] ?? 0) + entry.spend_cents;
+    });
+    return map;
+  }, [syncedSpendEntries]);
+
+  const spendByProduct = useMemo(() => {
+    const map: Record<string, number> = {};
+    ALL_PRODUCTS.forEach((product) => {
+      map[product] = (manualSpendByProduct[product] ?? 0) + (syncedSpendByProduct[product] ?? 0);
+    });
+    return map;
+  }, [manualSpendByProduct, syncedSpendByProduct]);
 
   // Gap detection per sector
   const viewDays = useMemo(() => {
@@ -139,10 +189,35 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         map[e.product].add(format(d, "yyyy-MM-dd"))
       );
     });
+    syncedSpendEntries?.forEach((entry) => {
+      if (!map[entry.product]) map[entry.product] = new Set();
+      map[entry.product].add(entry.spend_date);
+    });
     return map;
-  }, [adSpendEntries]);
+  }, [adSpendEntries, syncedSpendEntries]);
+
+  const syncedSpendGroups = useMemo(() => {
+    const groups = new Map<string, { campaignName: string; days: number; sourceName: string; spendCents: number }>();
+
+    syncedSpendEntries?.forEach((entry) => {
+      const key = `${entry.lead_source_id}:${entry.campaign_id}`;
+      const existing = groups.get(key) ?? {
+        campaignName: entry.campaign_name ?? entry.campaign_id,
+        days: 0,
+        sourceName: entry.lead_sources?.name ?? "Onbekende bron",
+        spendCents: 0,
+      };
+      existing.days += 1;
+      existing.spendCents += entry.spend_cents;
+      groups.set(key, existing);
+    });
+
+    return Array.from(groups.values()).sort((a, b) => b.spendCents - a.spendCents);
+  }, [syncedSpendEntries]);
 
   const totalSpend = ALL_PRODUCTS.reduce((s, p) => s + (spendByProduct[p] ?? 0), 0);
+  const totalManualSpend = ALL_PRODUCTS.reduce((s, p) => s + (manualSpendByProduct[p] ?? 0), 0);
+  const totalSyncedSpend = ALL_PRODUCTS.reduce((s, p) => s + (syncedSpendByProduct[p] ?? 0), 0);
   const totalGross = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.gross ?? 0), 0);
   const totalCredits = ALL_PRODUCTS.reduce((s, p) => s + (revenueData?.[p]?.credits ?? 0), 0);
   const totalNet = totalGross - totalCredits;
@@ -155,6 +230,15 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
 
   return (
     <div className="space-y-6">
+      <MetaCostConnectionCard
+        startDate={startDate}
+        endDate={endDate}
+        onSynced={() => {
+          queryClient.invalidateQueries({ queryKey: ["meta-campaign-spend"] });
+          queryClient.invalidateQueries({ queryKey: ["ad-spend-entries"] });
+        }}
+      />
+
       {/* Summary */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
@@ -163,7 +247,9 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">€{(totalSpend / 100).toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground">{adSpendEntries?.length ?? 0} invoeren</p>
+            <p className="text-xs text-muted-foreground">
+              €{(totalSyncedSpend / 100).toFixed(2)} gekoppeld + €{(totalManualSpend / 100).toFixed(2)} handmatig
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -267,13 +353,44 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         </Card>
       )}
 
+      {syncedSpendGroups.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Gesynchroniseerde Meta-campagnes</CardTitle>
+            <CardDescription>Kosten die automatisch uit Meta Ads zijn ingelezen voor de gekozen periode</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Leadbron</TableHead>
+                  <TableHead>Campagne</TableHead>
+                  <TableHead className="text-right">Dagen</TableHead>
+                  <TableHead className="text-right">Spend</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {syncedSpendGroups.map((group) => (
+                  <TableRow key={`${group.sourceName}:${group.campaignName}`}>
+                    <TableCell className="font-medium">{group.sourceName}</TableCell>
+                    <TableCell>{group.campaignName}</TableCell>
+                    <TableCell className="text-right">{group.days}</TableCell>
+                    <TableCell className="text-right font-medium">€{(group.spendCents / 100).toFixed(2)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Cost entries list + add */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Kosteninvoeren</CardTitle>
-              <CardDescription>Voeg kosten toe per periode en sector</CardDescription>
+              <CardTitle className="text-base">Handmatige kosteninvoer</CardTitle>
+              <CardDescription>Voeg alleen extra of gecorrigeerde kosten toe per periode en sector</CardDescription>
             </div>
             <Button onClick={() => setShowAddDialog(true)} size="sm">
               <Plus className="mr-2 h-4 w-4" />
@@ -409,7 +526,7 @@ function AddCostDialog({
   const queryClient = useQueryClient();
   const [entryStart, setEntryStart] = useState<Date>(defaultStart);
   const [entryEnd, setEntryEnd] = useState<Date>(defaultEnd);
-  const [product, setProduct] = useState<string>(ALL_PRODUCTS[0]);
+  const [product, setProduct] = useState<Database["public"]["Enums"]["product_type"]>(ALL_PRODUCTS[0] as Database["public"]["Enums"]["product_type"]);
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -420,7 +537,7 @@ function AddCostDialog({
       const { error } = await supabase.from("ad_spend").upsert(
         {
           platform: "meta",
-          product: product as any,
+          product,
           period_start: format(entryStart, "yyyy-MM-dd"),
           period_end: format(entryEnd, "yyyy-MM-dd"),
           spend_cents: cents,
@@ -435,7 +552,9 @@ function AddCostDialog({
       toast.success("Kosten opgeslagen");
       onClose();
     },
-    onError: (err: any) => toast.error(err.message || "Opslaan mislukt"),
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Opslaan mislukt");
+    },
   });
 
   return (

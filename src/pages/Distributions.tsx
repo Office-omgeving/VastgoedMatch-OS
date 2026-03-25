@@ -16,6 +16,10 @@ import { downloadCSV } from "@/lib/utils";
 import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
 import type { Database } from "@/integrations/supabase/types";
 import { useQuery } from "@tanstack/react-query";
+import { EmailLogPreview } from "@/components/delivery/EmailLogPreview";
+import { TeamleaderLogPreview } from "@/components/delivery/TeamleaderLogPreview";
+import { DeliveryLogSummary } from "@/components/delivery/DeliveryLogSummary";
+import { usePortalTestMode } from "@/hooks/usePortalTestMode";
 
 type DeliveryStatus = Database["public"]["Enums"]["delivery_status"];
 
@@ -26,18 +30,13 @@ const statusMap: Record<DeliveryStatus, { label: string; variant: "default" | "s
   failed: { label: "Mislukt", variant: "destructive" },
 };
 
-function DeliveryChannelIcon({ channel }: { channel: string }) {
-  if (channel === "email") return <Mail className="h-3 w-3" />;
-  if (channel === "teamleader") return <Building2 className="h-3 w-3" />;
-  return <Globe className="h-3 w-3" />;
-}
-
 export default function Distributions() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [retrying, setRetrying] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { testModeEnabled } = usePortalTestMode();
 
   const { data: distributions, count, page, setPage, totalPages, hasNext, hasPrev, pageSize, isLoading } = usePaginatedQuery({
     queryKey: ["distributions", search, statusFilter],
@@ -100,10 +99,16 @@ export default function Distributions() {
       if (data?.error) throw new Error(data.error);
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["distributions"] });
       queryClient.invalidateQueries({ queryKey: ["delivery-logs"] });
-      toast({ title: "Retry gelukt", description: "De delivery is opnieuw verstuurd." });
+      if (data?.skipped_test_mode) {
+        toast({ title: "Testmodus actief", description: data.message });
+      } else if (data?.skipped_partner_status) {
+        toast({ title: "Partner ontvangt geen leads", description: data.message, variant: "destructive" });
+      } else {
+        toast({ title: "Retry gelukt", description: "De delivery is opnieuw verstuurd." });
+      }
       setRetrying(null);
     },
     onError: (e) => {
@@ -217,7 +222,7 @@ export default function Distributions() {
                                 <div className="flex gap-1">
                                   {logs.map((log) => (
                                     <Badge key={log.id} variant={log.status === "success" ? "default" : "destructive"} className="gap-1 text-xs">
-                                      <DeliveryChannelIcon channel={log.channel} />
+                                      {log.channel === "email" ? <Mail className="h-3 w-3" /> : log.channel === "teamleader" ? <Building2 className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
                                       {log.status === "success" ? <CheckCircle className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
                                     </Badge>
                                   ))}
@@ -233,7 +238,7 @@ export default function Distributions() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-7 w-7"
-                                  disabled={retrying === d.id}
+                                  disabled={retrying === d.id || testModeEnabled}
                                   onClick={(e) => { e.stopPropagation(); retryMutation.mutate(d.id); }}
                                   title="Opnieuw proberen"
                                 >
@@ -250,14 +255,17 @@ export default function Distributions() {
                                     <p className="text-xs font-medium text-muted-foreground">Delivery Logs</p>
                                     {logs.map((log) => (
                                       <div key={log.id} className="flex items-center gap-3 rounded-md border bg-background px-3 py-2 text-sm">
-                                        <Badge variant="outline" className="gap-1 text-xs">
-                                          <DeliveryChannelIcon channel={log.channel} />
-                                          {log.channel}
-                                        </Badge>
-                                        <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">
-                                          {log.status === "success" ? "Succes" : "Mislukt"}
-                                        </Badge>
+                                        <DeliveryLogSummary
+                                          partnerName={partner?.name || "—"}
+                                          channel={log.channel}
+                                          status={log.status}
+                                        />
                                         {log.status_code && <span className="text-xs text-muted-foreground">HTTP {log.status_code}</span>}
+                                        {log.channel === "email" && log.target_url ? (
+                                          <span className="text-xs text-muted-foreground">Naar: {log.target_url}</span>
+                                        ) : null}
+                                        {log.channel === "email" ? <EmailLogPreview responseBody={log.response_body} /> : null}
+                                        {log.channel === "teamleader" ? <TeamleaderLogPreview responseBody={log.response_body} /> : null}
                                         <span className="truncate text-xs text-muted-foreground max-w-[200px]" title={log.target_url ?? ""}>→ {log.target_url || "—"}</span>
                                         {log.error_message && <span className="truncate text-xs text-destructive max-w-[250px]" title={log.error_message}>{log.error_message}</span>}
                                         <span className="ml-auto text-xs text-muted-foreground">{format(new Date(log.created_at), "dd-MM HH:mm:ss")}</span>

@@ -74,3 +74,18 @@
 - **Minimal Impact**: changes should only touch what is necessary. Avoid introducing bugs.
 - **Deployment Safety**: never deploy anything live unless the user explicitly asks for deployment.
 - **Netlify Guardrail**: only push live to Netlify when the user clearly says something like `zet dit live op netlify`.
+
+## Live Verification Guardrails
+
+- If a frontend change depends on a new or changed Supabase Edge Function route, do not call it "done" until the matching function is deployed to the same Supabase project as the frontend and the remote version/timestamp has been checked.
+- When a new UI action calls an Edge Function, verify the live path end-to-end after deploy: confirm the remote function version changed, then reproduce one real request against the live project instead of assuming the local code path proves production behavior.
+- If the UI only shows a generic function error, inspect the actual backend response or logs before concluding the fix worked; do not stop at a successful local build or a successful deploy command.
+
+## Final Response
+
+- End every completed task with a super short recap in a fixed 3-line format.
+- Use these exact labels in this order:
+  - `Gevraagd:` what the user asked for.
+  - `Gedaan:` what was completed.
+  - `Nog te doen:` what the user still needs to do, or `niets`.
+- Keep each line very short and scannable. Do not turn the recap into a paragraph.

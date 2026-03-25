@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { reportAppError } from "../_shared/error-monitoring.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,6 +147,18 @@ Deno.serve(async (req) => {
     );
   } catch (err) {
     console.error("crm-lead-lost error:", err);
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    await reportAppError(supabase, {
+      error: err,
+      functionName: "crm-lead-lost",
+      request: req,
+      severity: "error",
+      source: "edge-function",
+      title: "crm-lead-lost crashte onverwacht",
+    });
     return new Response(
       JSON.stringify({ error: err.message ?? "Onbekende fout" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

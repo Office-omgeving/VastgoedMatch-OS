@@ -1,4 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getPortalTestMode } from "../_shared/portal-test-mode.ts";
+import { screenLeadQuality } from "../_shared/lead-quality.ts";
+import { reportAppError } from "../_shared/error-monitoring.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -104,6 +107,26 @@ const DISPOSABLE_DOMAINS = new Set([
   "fakeinbox.com", "mailnesia.com", "maildrop.cc", "discard.email",
 ]);
 
+const HOUSING_KEY_ALIASES: Record<string, string> = {
+  adres: "straatnaam_en_nummer",
+  address: "straatnaam_en_nummer",
+  city: "city",
+  gemeente: "city",
+  municipality: "city",
+  stad: "city",
+  straat: "straatnaam_en_nummer",
+  straatnaam: "straatnaam_en_nummer",
+  straatnaam_en_nummer: "straatnaam_en_nummer",
+  street: "straatnaam_en_nummer",
+  street_address: "straatnaam_en_nummer",
+  streetaddress: "straatnaam_en_nummer",
+  town: "city",
+  woonplaats: "city",
+};
+
+const FORWARD_WEBHOOK_TIMEOUT_MS = 8000;
+const DISTRIBUTE_LEAD_TIMEOUT_MS = 15000;
+
 type JsonRecord = Record<string, unknown>;
 type LeadSourceConfig = {
   api_key: string;
@@ -127,6 +150,70 @@ type LeadSourceConfig = {
   platform: string;
   slug: string;
 };
+
+type LeadPreviewLead = {
+  campaign_source: string | null;
+  consent_at: string | null;
+  consent_given: boolean;
+  consent_ip: string | null;
+  consent_source: string | null;
+  consent_text: string | null;
+  email: string | null;
+  external_lead_id: string | null;
+  first_name: string | null;
+  housing_data: JsonRecord | null;
+  lead_source_id: string | null;
+  last_name: string | null;
+  legal_basis: string | null;
+  max_distributions: number;
+  name: string;
+  phone: string | null;
+  postcode: string;
+  product: string;
+  source_payload: JsonRecord;
+  tracking_data: JsonRecord;
+};
+
+type LeadPreviewResult = {
+  campaignSource: string | null;
+  clientIp: string | null;
+  consentGiven: boolean;
+  consentSource: string | null;
+  consentText: string | null;
+  email: string | null;
+  externalLeadId: string | null;
+  firstName: string | null;
+  housingData: JsonRecord | null;
+  inputErrors: string[];
+  lastName: string | null;
+  lead: LeadPreviewLead;
+  legalBasis: string | null;
+  maxDistributions: number;
+  name: string | null;
+  phone: string | null;
+  postcode: string | null;
+  product: string | null;
+  sourcePayload: JsonRecord;
+  trackingData: JsonRecord;
+  validationErrors: string[];
+};
+
+type ReplayLeadRow = Pick<
+  LeadMatch,
+  | "campaign_source"
+  | "email"
+  | "external_lead_id"
+  | "first_name"
+  | "housing_data"
+  | "id"
+  | "last_name"
+  | "name"
+  | "phone"
+  | "postcode"
+  | "product"
+  | "source_payload"
+  | "tracking_data"
+>;
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -159,6 +246,24 @@ function compactObject(input: JsonRecord): JsonRecord {
   );
 }
 
+async function fetchWithTimeout(
+  input: string | URL | Request,
+  init: RequestInit,
+  timeoutMs: number,
+) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(`Timed out after ${timeoutMs}ms`), timeoutMs);
+
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 function mergeJsonValues(existing: unknown, incoming: unknown): JsonRecord | null {
   const existingRecord = isRecord(existing) ? existing : null;
   const incomingRecord = isRecord(incoming) ? incoming : null;
@@ -177,17 +282,47 @@ function stripValidationErrors(value: unknown): JsonRecord | null {
   return next;
 }
 
+function normalizeHousingKey(rawKey: string) {
+  const normalized = rawKey.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const canonical = HOUSING_KEY_ALIASES[normalized];
+
+  return {
+    canonicalKey: canonical ?? rawKey,
+    isAlias: Boolean(canonical && canonical !== rawKey),
+  };
+}
+
+function assignHousingValue(target: JsonRecord, rawKey: string, value: unknown) {
+  const { canonicalKey, isAlias } = normalizeHousingKey(rawKey);
+  const existingValue = target[canonicalKey];
+
+  if (isAlias && existingValue !== undefined && existingValue !== null && existingValue !== "") {
+    return;
+  }
+
+  target[canonicalKey] = value;
+}
+
 function extractHousingData(body: JsonRecord): JsonRecord | null {
-  const base = isRecord(body.housing_data)
-    ? { ...body.housing_data }
+  const base: JsonRecord = {};
+
+  const nestedHousingData = isRecord(body.housing_data)
+    ? body.housing_data
     : isRecord(body.form_data)
-      ? { ...body.form_data }
-      : {};
+      ? body.form_data
+      : null;
+
+  if (nestedHousingData) {
+    for (const [key, value] of Object.entries(nestedHousingData)) {
+      if (value === undefined || value === null || value === "") continue;
+      assignHousingValue(base, key, value);
+    }
+  }
 
   for (const [key, value] of Object.entries(body)) {
     if (RESERVED_HOUSING_KEYS.has(key)) continue;
     if (value === undefined || value === null || value === "") continue;
-    base[key] = value;
+    assignHousingValue(base, key, value);
   }
 
   return Object.keys(base).length > 0 ? base : null;
@@ -243,6 +378,22 @@ function extractAuthorizationToken(req: Request): string | null {
   if (!auth) return null;
   const [scheme, token] = auth.split(" ");
   return scheme?.toLowerCase() === "bearer" && token ? token.trim() : null;
+}
+
+async function requireAdminUserId(
+  supabase: ReturnType<typeof createClient>,
+  req: Request,
+) {
+  const accessToken = extractAuthorizationToken(req);
+  if (!accessToken) return null;
+
+  const { data: authData, error: authError } = await supabase.auth.getUser(accessToken);
+  if (authError || !authData.user) return null;
+
+  const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin", { _user_id: authData.user.id });
+  if (adminError || !isAdmin) return null;
+
+  return authData.user.id;
 }
 
 function resolveName(body: JsonRecord): string | null {
@@ -338,6 +489,118 @@ async function resolveLeadSource(supabase: ReturnType<typeof createClient>, req:
   return { source: (data as LeadSourceConfig | null), attempted: true };
 }
 
+function buildLeadPreview(params: {
+  body: JsonRecord;
+  parsedBody: JsonRecord;
+  req: Request;
+  source: LeadSourceConfig | null;
+}): LeadPreviewResult {
+  const { body, parsedBody, req, source } = params;
+  const firstName = resolveFirstName(body);
+  const lastName = resolveLastName(body);
+  const name = resolveName(body);
+  const postcode = getString(body.postcode) || getString(body.zipcode) || getString(body.postal_code);
+  const product = source?.default_product || getString(body.product) || null;
+  const email = getString(body.email)?.toLowerCase() || null;
+  const phone = getString(body.phone) || getString(body.telephone) || getString(body.mobile);
+  const campaignSource = getString(body.campaign_source) || source?.default_campaign_source || source?.name || null;
+  const housingData = extractHousingData(body);
+  const maxDistributions = getNumber(body.max_distributions) ?? source?.default_max_distributions ?? 3;
+  const consentGiven = getBooleanOrDefault(body.consent_given, true);
+  const consentSource = getString(body.consent_source) || source?.default_consent_source || source?.name || null;
+  const consentText = getString(body.consent_text) || source?.default_consent_text || null;
+  const legalBasis = getString(body.legal_basis) || "explicit_consent";
+  const trackingData = extractTrackingData(body, source);
+  const externalLeadId = extractExternalLeadId(body);
+  const sourcePayload = source?.capture_raw_payload ? parsedBody : {};
+  const clientIp = getString(body.consent_ip) ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("cf-connecting-ip") ||
+    null;
+
+  const inputErrors: string[] = [];
+  if (!name) {
+    inputErrors.push("Field 'name' is required");
+  }
+
+  if (!product || !VALID_PRODUCTS.includes(product)) {
+    inputErrors.push(product
+      ? `Field 'product' must be one of: ${VALID_PRODUCTS.join(", ")}`
+      : "Field 'product' is required");
+  }
+
+  const validationErrors: string[] = [];
+  const emailError = validateEmail(email);
+  if (emailError) validationErrors.push(emailError);
+  const postcodeError = validatePostcode(postcode);
+  if (postcodeError) validationErrors.push(postcodeError);
+
+  return {
+    campaignSource,
+    clientIp,
+    consentGiven,
+    consentSource,
+    consentText,
+    email,
+    externalLeadId,
+    firstName,
+    housingData,
+    inputErrors,
+    lastName,
+    lead: {
+      name: name ?? "",
+      first_name: firstName,
+      last_name: lastName,
+      postcode: postcode?.trim() || "0000",
+      product: product ?? "",
+      email,
+      phone: phone?.trim() || null,
+      campaign_source: campaignSource,
+      housing_data: housingData,
+      max_distributions: maxDistributions,
+      consent_given: consentGiven,
+      consent_source: consentSource,
+      consent_text: consentText,
+      consent_at: consentGiven ? new Date().toISOString() : null,
+      consent_ip: clientIp,
+      legal_basis: legalBasis,
+      lead_source_id: source?.id ?? null,
+      external_lead_id: externalLeadId,
+      tracking_data: trackingData,
+      source_payload: sourcePayload,
+    },
+    legalBasis,
+    maxDistributions,
+    name,
+    phone,
+    postcode,
+    product,
+    sourcePayload,
+    trackingData,
+    validationErrors,
+  };
+}
+
+function buildReplayPayloadFromLead(lead: ReplayLeadRow): JsonRecord {
+  if (isRecord(lead.source_payload) && Object.keys(lead.source_payload).length > 0) {
+    return lead.source_payload;
+  }
+
+  return compactObject({
+    campaign_source: lead.campaign_source,
+    email: lead.email,
+    external_lead_id: lead.external_lead_id,
+    first_name: lead.first_name,
+    housing_data: isRecord(lead.housing_data) ? lead.housing_data : undefined,
+    last_name: lead.last_name,
+    name: lead.name,
+    phone: lead.phone,
+    postcode: lead.postcode,
+    product: lead.product,
+    tracking_data: isRecord(lead.tracking_data) ? lead.tracking_data : undefined,
+  });
+}
+
 async function logForwardAttempt(
   supabase: ReturnType<typeof createClient>,
   leadSourceId: string,
@@ -353,11 +616,11 @@ async function logForwardAttempt(
   }
 
   try {
-    const response = await fetch(source.forward_webhook_url, {
+    const response = await fetchWithTimeout(source.forward_webhook_url, {
       method: "POST",
       headers,
       body: JSON.stringify(payload),
-    });
+    }, FORWARD_WEBHOOK_TIMEOUT_MS);
     const responseBody = await response.text().catch(() => null);
 
     await supabase.from("lead_source_forward_logs").insert({
@@ -369,6 +632,23 @@ async function logForwardAttempt(
       response_body: response.ok ? responseBody : null,
       error_message: response.ok ? null : responseBody || `HTTP ${response.status}`,
     });
+
+    if (!response.ok) {
+      await reportAppError(supabase, {
+        context: {
+          lead_id: leadId,
+          lead_source_id: leadSourceId,
+          response_status: response.status,
+          source_name: source.name,
+          target_url: source.forward_webhook_url,
+        },
+        functionName: "receive-lead",
+        severity: "error",
+        source: "delivery",
+        tags: { channel: "lead_source_forward" },
+        title: "Lead source forwarding gaf geen successtatus",
+      });
+    }
   } catch (error) {
     await supabase.from("lead_source_forward_logs").insert({
       lead_source_id: leadSourceId,
@@ -376,6 +656,20 @@ async function logForwardAttempt(
       target_url: source.forward_webhook_url,
       status: "failed",
       error_message: String(error),
+    });
+    await reportAppError(supabase, {
+      context: {
+        lead_id: leadId,
+        lead_source_id: leadSourceId,
+        source_name: source.name,
+        target_url: source.forward_webhook_url,
+      },
+      error,
+      functionName: "receive-lead",
+      severity: "error",
+      source: "delivery",
+      tags: { channel: "lead_source_forward" },
+      title: "Lead source forwarding crashte",
     });
   }
 }
@@ -405,6 +699,12 @@ type LeadMatch = {
   status: string;
   tracking_data: unknown;
   updated_at: string;
+};
+
+type StoredLeadRow = LeadMatch & {
+  quality_block_distribution?: boolean | null;
+  quality_status?: string | null;
+  quality_summary?: string | null;
 };
 
 async function findExistingLeadForSameProduct(
@@ -460,6 +760,153 @@ async function findExistingLeadForSameProduct(
   })[0] ?? null;
 }
 
+async function invokeDistributeLead(leadId: string) {
+  const distributeUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/distribute-lead`;
+  const distRes = await fetchWithTimeout(distributeUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+    },
+    body: JSON.stringify({ lead_id: leadId }),
+  }, DISTRIBUTE_LEAD_TIMEOUT_MS);
+
+  return await distRes.json().catch(() => null);
+}
+
+function scheduleBackgroundTask(task: Promise<unknown>, label: string) {
+  const runtime = (globalThis as typeof globalThis & {
+    EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
+  }).EdgeRuntime;
+
+  const guardedTask = task.catch((error) => {
+    console.error(`${label} failed:`, error);
+  });
+
+  if (typeof runtime?.waitUntil === "function") {
+    runtime.waitUntil(guardedTask);
+    return;
+  }
+
+  void guardedTask;
+}
+
+async function runLeadPostProcessing(params: {
+  forwardEvent: "lead.received" | "lead.updated";
+  forwardPayload: JsonRecord;
+  lead: StoredLeadRow;
+  mode: "create" | "update";
+  product: string;
+  req: Request;
+  shouldDistribute: boolean;
+  source: LeadSourceConfig | null;
+  supabase: ReturnType<typeof createClient>;
+  testModeEnabled: boolean;
+  trackingData: JsonRecord;
+}) {
+  const {
+    forwardEvent,
+    forwardPayload,
+    lead,
+    mode,
+    product,
+    req,
+    shouldDistribute,
+    source,
+    supabase,
+    testModeEnabled,
+    trackingData,
+  } = params;
+
+  let screenedLead = lead;
+  let distribution = null;
+
+  try {
+    const screening = await screenLeadQuality({
+      lead,
+      supabase,
+      triggerSource: "receive_lead",
+    });
+    screenedLead = screening.lead as StoredLeadRow;
+  } catch (screeningError) {
+    screenedLead = {
+      ...lead,
+      quality_block_distribution: true,
+      quality_status: "review",
+      quality_summary: "Leadkwaliteit kon niet gecontroleerd worden.",
+    };
+    console.error(`Lead quality screening failed on ${mode}:`, screeningError);
+    await reportAppError(supabase, {
+      context: { lead_id: lead.id, mode, product },
+      error: screeningError,
+      functionName: "receive-lead",
+      request: req,
+      severity: "error",
+      source: "delivery",
+      tags: { channel: "lead_quality" },
+      title: mode === "create"
+        ? "Leadkwaliteit na nieuwe lead crashte"
+        : "Leadkwaliteit na lead-update crashte",
+    });
+  }
+
+  if (!testModeEnabled && shouldDistribute && !screenedLead.quality_block_distribution) {
+    try {
+      distribution = await invokeDistributeLead(lead.id);
+    } catch (distributionError) {
+      console.error(`Auto-distribute ${mode} failed:`, distributionError);
+      await reportAppError(supabase, {
+        context: { lead_id: lead.id, mode, product },
+        error: distributionError,
+        functionName: "receive-lead",
+        request: req,
+        severity: "error",
+        source: "delivery",
+        tags: { channel: "auto_distribute" },
+        title: mode === "create"
+          ? "Auto-distributie na nieuwe lead crashte"
+          : "Auto-distributie na lead-update crashte",
+      });
+    }
+  }
+
+  if (source && !testModeEnabled) {
+    await logForwardAttempt(supabase, source.id, lead.id, compactObject({
+      event: forwardEvent,
+      source: {
+        id: source.id,
+        name: source.name,
+        slug: source.slug,
+        platform: source.platform,
+      },
+      lead,
+      distribution,
+      tracking_data: source.forward_include_tracking ? trackingData : undefined,
+      raw_payload: source.forward_include_raw_payload ? forwardPayload : undefined,
+    }), source);
+  }
+}
+
+function queueLeadPostProcessing(params: Parameters<typeof runLeadPostProcessing>[0]) {
+  scheduleBackgroundTask((async () => {
+    try {
+      await runLeadPostProcessing(params);
+    } catch (error) {
+      await reportAppError(params.supabase, {
+        context: { lead_id: params.lead.id, mode: params.mode, product: params.product },
+        error,
+        functionName: "receive-lead",
+        request: params.req,
+        severity: "error",
+        source: "delivery",
+        tags: { channel: "post_processing" },
+        title: "Asynchrone lead-verwerking crashte",
+      });
+      throw error;
+    }
+  })(), `receive-lead post-processing (${params.lead.id})`);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -477,18 +924,140 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
+  const parsedBody = await req.json().catch(() => null);
+  if (!isRecord(parsedBody)) {
+    return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
-    const parsedBody = await req.json();
-    if (!isRecord(parsedBody)) {
-      return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-        status: 400,
+    const body = isRecord(parsedBody.data)
+      ? { ...parsedBody, ...parsedBody.data }
+      : parsedBody;
+    const action = getString(parsedBody.action) || getString(body.action);
+
+    if (action === "preview_source") {
+      const actorUserId = await requireAdminUserId(supabase, req);
+      if (!actorUserId) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const sourceId = getString(body.source_id);
+      if (!sourceId) {
+        return new Response(JSON.stringify({ error: "source_id is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: sourceRecord, error: sourceError } = await supabase
+        .from("lead_sources")
+        .select("*")
+        .eq("id", sourceId)
+        .maybeSingle();
+
+      if (sourceError) throw sourceError;
+      if (!sourceRecord) {
+        return new Response(JSON.stringify({ error: "Lead source not found" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const source = sourceRecord as LeadSourceConfig;
+      const useRecentLead = getBoolean(body.use_recent_lead);
+      let previewPayload: JsonRecord | null = isRecord(parsedBody.payload)
+        ? parsedBody.payload
+        : isRecord(body.payload)
+          ? body.payload
+          : null;
+      let recentLeadId: string | null = null;
+
+      if (useRecentLead) {
+        const { data: recentLead, error: recentLeadError } = await supabase
+          .from("leads")
+          .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, external_lead_id, housing_data, tracking_data, source_payload")
+          .eq("lead_source_id", source.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (recentLeadError) throw recentLeadError;
+        if (!recentLead) {
+          return new Response(JSON.stringify({ error: "Voor deze bron is nog geen recente lead beschikbaar." }), {
+            status: 404,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
+        recentLeadId = recentLead.id;
+        previewPayload = buildReplayPayloadFromLead(recentLead as ReplayLeadRow);
+      }
+
+      if (!previewPayload) {
+        return new Response(JSON.stringify({ error: "payload is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const previewBody = isRecord(previewPayload.data)
+        ? { ...previewPayload, ...previewPayload.data }
+        : previewPayload;
+      const preview = buildLeadPreview({
+        body: previewBody,
+        parsedBody: previewPayload,
+        req,
+        source,
+      });
+      const testedAt = new Date().toISOString();
+      const extraConfig = isRecord(source.extra_config) ? source.extra_config : {};
+      const previewSample = compactObject({
+        input_errors: preview.inputErrors.length > 0 ? preview.inputErrors : undefined,
+        mode: useRecentLead ? "recent_lead" : "custom_payload",
+        normalized_lead: preview.lead,
+        payload: previewPayload,
+        preview_version: 1,
+        recent_lead_id: recentLeadId ?? undefined,
+        tested_at: testedAt,
+        tested_by: actorUserId,
+        validation_errors: preview.validationErrors.length > 0 ? preview.validationErrors : undefined,
+      });
+
+      const { error: updateError } = await supabase
+        .from("lead_sources")
+        .update({
+          extra_config: {
+            ...extraConfig,
+            webhook_preview_sample: previewSample,
+          },
+        })
+        .eq("id", source.id);
+
+      if (updateError) throw updateError;
+
+      return new Response(JSON.stringify({
+        preview: previewSample,
+        source: {
+          id: source.id,
+          name: source.name,
+          platform: source.platform,
+          slug: source.slug,
+        },
+        success: true,
+        valid: preview.inputErrors.length === 0 && preview.validationErrors.length === 0,
+      }), {
+        status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const body = isRecord(parsedBody.data)
-      ? { ...parsedBody, ...parsedBody.data }
-      : parsedBody;
+    const testMode = await getPortalTestMode(supabase);
     const { source, attempted } = await resolveLeadSource(supabase, req, body);
 
     const url = new URL(req.url);
@@ -522,70 +1091,45 @@ Deno.serve(async (req) => {
       }
     }
 
-    const firstName = resolveFirstName(body);
-    const lastName = resolveLastName(body);
-    const name = resolveName(body);
-    const postcode = getString(body.postcode) || getString(body.zipcode) || getString(body.postal_code);
-    const product = source?.default_product || getString(body.product) || null;
-    const email = getString(body.email)?.toLowerCase() || null;
-    const phone = getString(body.phone) || getString(body.telephone) || getString(body.mobile);
-    const campaignSource = getString(body.campaign_source) || source?.default_campaign_source || source?.name || null;
-    const housingData = extractHousingData(body);
-    const maxDistributions = getNumber(body.max_distributions) ?? source?.default_max_distributions ?? 3;
-    const consentGiven = getBooleanOrDefault(body.consent_given, true);
-    const consentSource = getString(body.consent_source) || source?.default_consent_source || source?.name || null;
-    const consentText = getString(body.consent_text) || source?.default_consent_text || null;
-    const legalBasis = getString(body.legal_basis) || "explicit_consent";
-    const trackingData = extractTrackingData(body, source);
-    const externalLeadId = extractExternalLeadId(body);
-    const sourcePayload = source?.capture_raw_payload ? parsedBody : {};
-    const clientIp = getString(body.consent_ip) ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("cf-connecting-ip") ||
-      null;
+    const preview = buildLeadPreview({
+      body,
+      parsedBody,
+      req,
+      source,
+    });
+    const {
+      campaignSource,
+      clientIp,
+      consentGiven,
+      consentSource,
+      consentText,
+      email,
+      externalLeadId,
+      firstName,
+      housingData,
+      inputErrors,
+      lastName,
+      lead: leadBase,
+      legalBasis,
+      maxDistributions,
+      name,
+      phone,
+      postcode,
+      product,
+      sourcePayload,
+      trackingData,
+      validationErrors,
+    } = preview;
 
-    if (!name) {
-      return new Response(JSON.stringify({ error: "Field 'name' is required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    if (!product || !VALID_PRODUCTS.includes(product)) {
+    if (inputErrors.length > 0) {
       return new Response(
-        JSON.stringify({ error: `Field 'product' must be one of: ${VALID_PRODUCTS.join(", ")}` }),
+        JSON.stringify({ error: inputErrors[0] }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const validationErrors: string[] = [];
-    const emailError = validateEmail(email);
-    if (emailError) validationErrors.push(emailError);
-    const postcodeError = validatePostcode(postcode);
-    if (postcodeError) validationErrors.push(postcodeError);
-
-    const leadBase = {
-      name,
-      first_name: firstName,
-      last_name: lastName,
-      postcode: postcode?.trim() || "0000",
-      product,
-      email,
-      phone: phone?.trim() || null,
-      campaign_source: campaignSource,
-      housing_data: housingData,
-      max_distributions: maxDistributions,
-      consent_given: consentGiven,
-      consent_source: consentSource,
-      consent_text: consentText,
-      consent_at: consentGiven ? new Date().toISOString() : null,
-      consent_ip: clientIp,
-      legal_basis: legalBasis,
-      lead_source_id: source?.id ?? null,
-      external_lead_id: externalLeadId,
-      tracking_data: trackingData,
-      source_payload: sourcePayload,
-    };
+    const resolvedPostcode = leadBase.postcode;
+    const resolvedProduct = leadBase.product;
 
     if (validationErrors.length > 0) {
       const validationMessage = `Lead rejected due to validation errors: ${validationErrors.join("; ")}`;
@@ -595,19 +1139,29 @@ Deno.serve(async (req) => {
           ...(housingData ?? {}),
           validation_errors: validationErrors,
         },
+        rejection_reason: validationMessage,
         status: "rejected",
       }).select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, lead_source_id, external_lead_id").single();
 
       if (error) {
         console.error("Insert error:", error);
+        await reportAppError(supabase, {
+          context: { lead_source_id: source?.id ?? null, product: resolvedProduct },
+          error,
+          functionName: "receive-lead",
+          request: req,
+          severity: "error",
+          source: "edge-function",
+          title: "Rejected lead kon niet opgeslagen worden",
+        });
         return new Response(JSON.stringify({ error: "Failed to create lead" }), {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      if (source) {
-        await logForwardAttempt(supabase, source.id, rejectedLead.id, compactObject({
+      if (source && !testMode.enabled) {
+        scheduleBackgroundTask(logForwardAttempt(supabase, source.id, rejectedLead.id, compactObject({
           event: "lead.received",
           source: {
             id: source.id,
@@ -619,13 +1173,14 @@ Deno.serve(async (req) => {
           tracking_data: source.forward_include_tracking ? trackingData : undefined,
           raw_payload: source.forward_include_raw_payload ? sourcePayload : undefined,
           validation_errors: validationErrors,
-        }), source);
+        }), source), `receive-lead rejected forward (${rejectedLead.id})`);
       }
 
       return new Response(JSON.stringify({
         success: false,
         error: validationMessage,
         lead: rejectedLead,
+        test_mode: testMode.enabled,
         validation_errors: validationErrors,
         message: validationMessage,
       }), {
@@ -639,8 +1194,8 @@ Deno.serve(async (req) => {
       dupeWindow,
       email,
       phone,
-      postcode: postcode!.trim(),
-      product,
+      postcode: resolvedPostcode,
+      product: resolvedProduct,
     });
 
     if (existingLead) {
@@ -672,7 +1227,7 @@ Deno.serve(async (req) => {
           max_distributions: maxDistributions ?? existingLead.max_distributions,
           name,
           phone: phone?.trim() || existingLead.phone,
-          postcode: postcode!.trim(),
+          postcode: resolvedPostcode,
           source_payload: nextSourcePayload,
           status: nextStatus,
           tracking_data: mergedTrackingData,
@@ -683,13 +1238,21 @@ Deno.serve(async (req) => {
 
       if (updateError || !updatedLead) {
         console.error("Update error:", updateError);
+        await reportAppError(supabase, {
+          context: { existing_lead_id: existingLead.id, lead_source_id: source?.id ?? null, product: resolvedProduct },
+          error: updateError,
+          functionName: "receive-lead",
+          request: req,
+          severity: "error",
+          source: "edge-function",
+          title: "Bestaande lead kon niet bijgewerkt worden",
+        });
         return new Response(JSON.stringify({ error: "Failed to update existing lead" }), {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      let distribution = null;
       const { count: existingDistributionCount, error: distCountError } = await supabase
         .from("distributions")
         .select("id", { count: "exact", head: true })
@@ -699,43 +1262,30 @@ Deno.serve(async (req) => {
         console.error("Distribution count error:", distCountError);
       }
 
-      if (nextStatus === "new" && !distCountError && (existingDistributionCount ?? 0) === 0) {
-        try {
-          const distributeUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/distribute-lead`;
-          const distRes = await fetch(distributeUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-            },
-            body: JSON.stringify({ lead_id: existingLead.id }),
-          });
-          distribution = await distRes.json().catch(() => null);
-        } catch (distributionError) {
-          console.error("Auto-distribute update failed:", distributionError);
-        }
-      }
-
-      if (source) {
-        await logForwardAttempt(supabase, source.id, updatedLead.id, compactObject({
-          event: "lead.updated",
-          source: {
-            id: source.id,
-            name: source.name,
-            slug: source.slug,
-            platform: source.platform,
-          },
-          lead: updatedLead,
-          distribution,
-          tracking_data: source.forward_include_tracking ? trackingData : undefined,
-          raw_payload: source.forward_include_raw_payload ? parsedBody : undefined,
-        }), source);
-      }
+      queueLeadPostProcessing({
+        forwardEvent: "lead.updated",
+        forwardPayload: parsedBody,
+        lead: updatedLead as StoredLeadRow,
+        mode: "update",
+        product: resolvedProduct,
+        req,
+        shouldDistribute: nextStatus === "new" && !distCountError && (existingDistributionCount ?? 0) === 0,
+        source,
+        supabase,
+        testModeEnabled: testMode.enabled,
+        trackingData,
+      });
 
       return new Response(JSON.stringify({
         success: true,
         lead: updatedLead,
-        distribution,
+        lead_quality: null,
+        distribution: null,
+        message: testMode.enabled
+          ? "Lead bijgewerkt in testmodus; kwaliteitscontrole draait op de achtergrond en er wordt niets doorgestuurd."
+          : "Lead bijgewerkt; kwaliteitscontrole, distributie en eventuele forwarding draaien op de achtergrond.",
+        processing_queued: true,
+        test_mode: testMode.enabled,
         updated_existing: true,
       }), {
         status: 200,
@@ -750,52 +1300,61 @@ Deno.serve(async (req) => {
 
     if (error) {
       console.error("Insert error:", error);
+      await reportAppError(supabase, {
+        context: { lead_source_id: source?.id ?? null, product: resolvedProduct },
+        error,
+        functionName: "receive-lead",
+        request: req,
+        severity: "error",
+        source: "edge-function",
+        title: "Nieuwe lead kon niet opgeslagen worden",
+      });
       return new Response(JSON.stringify({ error: "Failed to create lead" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    let distribution = null;
-    try {
-      const distributeUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/distribute-lead`;
-      const distRes = await fetch(distributeUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        },
-        body: JSON.stringify({ lead_id: lead.id }),
-      });
-      distribution = await distRes.json().catch(() => null);
-    } catch (distributionError) {
-      console.error("Auto-distribute failed:", distributionError);
-    }
+    queueLeadPostProcessing({
+      forwardEvent: "lead.received",
+      forwardPayload: sourcePayload,
+      lead: lead as StoredLeadRow,
+      mode: "create",
+      product: resolvedProduct,
+      req,
+      shouldDistribute: true,
+      source,
+      supabase,
+      testModeEnabled: testMode.enabled,
+      trackingData,
+    });
 
-    if (source) {
-      await logForwardAttempt(supabase, source.id, lead.id, compactObject({
-        event: "lead.received",
-        source: {
-          id: source.id,
-          name: source.name,
-          slug: source.slug,
-          platform: source.platform,
-        },
-        lead,
-        distribution,
-        tracking_data: source.forward_include_tracking ? trackingData : undefined,
-        raw_payload: source.forward_include_raw_payload ? sourcePayload : undefined,
-      }), source);
-    }
-
-    return new Response(JSON.stringify({ success: true, lead, distribution }), {
+    return new Response(JSON.stringify({
+      success: true,
+      lead,
+      lead_quality: null,
+      distribution: null,
+      message: testMode.enabled
+        ? "Lead opgeslagen in testmodus; kwaliteitscontrole draait op de achtergrond en er wordt niets doorgestuurd."
+        : "Lead opgeslagen; kwaliteitscontrole, distributie en eventuele forwarding draaien op de achtergrond.",
+      processing_queued: true,
+      test_mode: testMode.enabled,
+    }), {
       status: 201,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
-    console.error("Parse error:", error);
-    return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-      status: 400,
+    console.error("receive-lead error:", error);
+    await reportAppError(supabase, {
+      error,
+      functionName: "receive-lead",
+      request: req,
+      severity: "error",
+      source: "edge-function",
+      title: "receive-lead crashte onverwacht",
+    });
+    return new Response(JSON.stringify({ error: "Internal error" }), {
+      status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

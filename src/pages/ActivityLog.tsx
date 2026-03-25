@@ -10,17 +10,23 @@ import { Search, Activity } from "lucide-react";
 import { format } from "date-fns";
 import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const entityLabels: Record<string, string> = {
   leads: "Lead",
   partners: "Partner",
   distributions: "Distributie",
   credit_requests: "Credit Request",
+  system_errors: "Systeemfout",
 };
 
 const actionLabels: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   INSERT: { label: "Aangemaakt", variant: "default" },
   UPDATE: { label: "Gewijzigd", variant: "secondary" },
   DELETE: { label: "Verwijderd", variant: "destructive" },
+  ERROR: { label: "Fout", variant: "destructive" },
 };
 
 export default function ActivityLog() {
@@ -102,8 +108,15 @@ export default function ActivityLog() {
                 <TableBody>
                   {logs.map((log) => {
                     const action = actionLabels[log.action] ?? { label: log.action, variant: "outline" as const };
-                    const details = log.details as any;
-                    const entityName = details?.new?.name ?? details?.name ?? log.entity_id?.slice(0, 8) ?? "—";
+                    const details = isRecord(log.details) ? log.details : {};
+                    const nextDetails = isRecord(details.new) ? details.new : null;
+                    const previousDetails = isRecord(details.old) ? details.old : null;
+                    const entityName =
+                      (typeof details.title === "string" ? details.title : null) ??
+                      (typeof nextDetails?.name === "string" ? nextDetails.name : null) ??
+                      (typeof details.name === "string" ? details.name : null) ??
+                      log.entity_id?.slice(0, 8) ??
+                      "—";
 
                     return (
                       <TableRow key={log.id}>
@@ -116,10 +129,16 @@ export default function ActivityLog() {
                         </TableCell>
                         <TableCell>
                           <span className="text-xs text-muted-foreground truncate block max-w-[300px]">
-                            {log.action === "UPDATE" && details?.old && details?.new
+                            {log.action === "ERROR"
+                              ? (isRecord(details.error) && typeof details.error.message === "string"
+                                  ? details.error.message
+                                  : typeof details.title === "string"
+                                    ? details.title
+                                    : "Systeemfout")
+                              : log.action === "UPDATE" && previousDetails && nextDetails
                               ? (() => {
-                                  const changes = Object.keys(details.new).filter(
-                                    (k) => JSON.stringify(details.new[k]) !== JSON.stringify(details.old[k]) && k !== "updated_at"
+                                  const changes = Object.keys(nextDetails).filter(
+                                    (k) => JSON.stringify(nextDetails[k]) !== JSON.stringify(previousDetails[k]) && k !== "updated_at"
                                   );
                                   return changes.length ? `Gewijzigd: ${changes.join(", ")}` : "Geen veldwijzigingen";
                                 })()
