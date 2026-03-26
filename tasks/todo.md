@@ -134,6 +134,21 @@ Review:
 - [teamleader-oauth/index.ts](/Users/thibo.a3/Red%20Pepper/Projecten/Greenflow/greenflow-router/supabase/functions/teamleader-oauth/index.ts) rendert de callback nu als nette HTML-bevestigingspagina met succes- of foutstatus, leesbare uitleg, sluitknop en automatische popup-sluiting waar mogelijk, in plaats van een rauw script-/terminalachtig scherm.
 - Gerichte verificatie geslaagd: `npx eslint src/pages/PartnerOnboarding.tsx supabase/functions/teamleader-oauth/index.ts --rule '@typescript-eslint/no-explicit-any: off'` en `npm run build`. Alleen de bestaande Vite chunk size-waarschuwing blijft staan.
 
+## 2026-03-26 Leads-overzicht: klantenbadges en compactere kolommen
+
+- [x] Huidige leadslijst en distributie-/deliverydata voor zichtbare leads in kaart brengen
+- [x] Overzichtstabel herschikken naar naam, product en klantenbadges
+- [x] Zoekfunctie op e-mail behouden terwijl postcode/e-mail/bron uit de zichtbare kolommen verdwijnen
+- [x] Gerichte verificatie draaien en review noteren
+
+Review:
+- [Leads.tsx](/Users/thibo.a3/Red%20Pepper/Projecten/Greenflow/greenflow-router/src/pages/Leads.tsx) toont in het overzicht nu geen postcode, e-mail of bron meer. De tabel focust nu op `Naam`, `Product`, `Klanten`, status, kwaliteit en datum.
+- Voor de zichtbare leads wordt nu extra distributie- en deliverylogdata opgehaald, zodat elke verstuurde partner als badge in de nieuwe kolom `Klanten` verschijnt.
+- Elke partnerbadge kleurt groen wanneer de laatste delivery voor die partner goed stond (`sent`/`delivered`) en rood wanneer de laatste delivery of distributiestatus op mislukken wijst. Leads zonder verzending tonen een neutrale melding `Nog niet verstuurd`.
+- De zoekquery bleef bewust ongewijzigd op naam, e-mail, telefoon en postcode, zodat je een lead nog altijd kunt terugvinden via e-mail ook al staat die kolom niet meer zichtbaar in het overzicht.
+- De zoekplaceholder is wel opgeschoond naar naam/e-mail/telefoon zodat de interface overeenkomt met wat hier nog het meest logisch voelt voor de gebruiker.
+- Verificatie geslaagd: `npx eslint src/pages/Leads.tsx` en `npm run build`. Alleen de bestaande Vite chunk size-waarschuwing blijft staan.
+
 ## 2026-03-23 Lead-detail: leadgegevens corrigeren en opnieuw verdelen
 
 - [x] Bestaande lead-detailflow en foutscenario rond postcode/stad bevestigen

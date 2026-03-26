@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -26,6 +26,12 @@ import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
 type LeadRow = Database["public"]["Tables"]["leads"]["Row"];
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
 type ProductType = Database["public"]["Enums"]["product_type"];
+type DeliveryStatus = Database["public"]["Enums"]["delivery_status"];
+type DeliveryLogStatus = Database["public"]["Enums"]["delivery_log_status"];
+type LeadDistributionRow = Pick<Database["public"]["Tables"]["distributions"]["Row"], "id" | "lead_id" | "delivery_status" | "created_at"> & {
+  partners: { name: string } | null;
+};
+type LeadDeliveryLogRow = Pick<Database["public"]["Tables"]["delivery_logs"]["Row"], "distribution_id" | "status" | "created_at">;
 
 const statusMap: Record<LeadStatus, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   new: { label: "Nieuw", variant: "default" },
@@ -43,6 +49,20 @@ const productLabels: Record<ProductType, string> = {
   vochtbestrijding: "Vochtbestrijding",
   vastgoed: "Vastgoed",
 };
+
+type PartnerDeliveryBadgeState = "success" | "error" | "pending";
+
+function getPartnerDeliveryBadgeState(deliveryStatus: DeliveryStatus, latestLogStatus: DeliveryLogStatus | null): PartnerDeliveryBadgeState {
+  if (latestLogStatus === "failed" || deliveryStatus === "failed") return "error";
+  if (latestLogStatus === "delivered" || latestLogStatus === "sent" || deliveryStatus === "delivered" || deliveryStatus === "sent") return "success";
+  return "pending";
+}
+
+function getPartnerDeliveryBadgeClasses(state: PartnerDeliveryBadgeState) {
+  if (state === "success") return "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50";
+  if (state === "error") return "border-red-200 bg-red-50 text-red-700 hover:bg-red-50";
+  return "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-50";
+}
 
 export default function Leads() {
   const [activeTab, setActiveTab] = useState("overzicht");
@@ -112,6 +132,70 @@ export default function Leads() {
       };
     },
   });
+
+  const visibleLeadIds = useMemo(() => (leads ?? []).map((lead) => lead.id), [leads]);
+
+  const { data: leadDistributions = [] } = useQuery({
+    queryKey: ["lead-overview-distributions", visibleLeadIds],
+    queryFn: async () => {
+      if (!visibleLeadIds.length) return [];
+
+      const { data, error } = await supabase
+        .from("distributions")
+        .select("id, lead_id, delivery_status, created_at, partners:partner_id (name)")
+        .in("lead_id", visibleLeadIds)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return (data ?? []) as LeadDistributionRow[];
+    },
+    enabled: visibleLeadIds.length > 0,
+  });
+
+  const distributionIds = useMemo(() => leadDistributions.map((distribution) => distribution.id), [leadDistributions]);
+
+  const { data: leadDeliveryLogs = [] } = useQuery({
+    queryKey: ["lead-overview-delivery-logs", distributionIds],
+    queryFn: async () => {
+      if (!distributionIds.length) return [];
+
+      const { data, error } = await supabase
+        .from("delivery_logs")
+        .select("distribution_id, status, created_at")
+        .in("distribution_id", distributionIds)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return (data ?? []) as LeadDeliveryLogRow[];
+    },
+    enabled: distributionIds.length > 0,
+  });
+
+  const latestDeliveryLogByDistributionId = useMemo(() => {
+    return leadDeliveryLogs.reduce<Record<string, LeadDeliveryLogRow>>((acc, log) => {
+      if (!acc[log.distribution_id]) {
+        acc[log.distribution_id] = log;
+      }
+      return acc;
+    }, {});
+  }, [leadDeliveryLogs]);
+
+  const partnerBadgesByLeadId = useMemo(() => {
+    return leadDistributions.reduce<Record<string, Array<{ name: string; state: PartnerDeliveryBadgeState }>>>((acc, distribution) => {
+      const partnerName = distribution.partners?.name;
+      if (!partnerName) return acc;
+
+      const latestLog = latestDeliveryLogByDistributionId[distribution.id];
+      const state = getPartnerDeliveryBadgeState(distribution.delivery_status, latestLog?.status ?? null);
+
+      if (!acc[distribution.lead_id]) {
+        acc[distribution.lead_id] = [];
+      }
+
+      acc[distribution.lead_id].push({ name: partnerName, state });
+      return acc;
+    }, {});
+  }, [leadDistributions, latestDeliveryLogByDistributionId]);
 
   const invalidateLeadQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -251,10 +335,8 @@ export default function Leads() {
       <TableHeader>
         <TableRow>
           <TableHead>Naam</TableHead>
-          <TableHead>Postcode</TableHead>
           <TableHead>Product</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Bron</TableHead>
+          <TableHead>Klanten</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Kwaliteit</TableHead>
           <TableHead>Datum</TableHead>
@@ -265,6 +347,7 @@ export default function Leads() {
         {leads.map((lead) => {
           const status = statusMap[lead.status];
           const quality = getLeadQualityStatusMeta(lead.quality_status);
+          const partnerBadges = partnerBadgesByLeadId[lead.id] ?? [];
           const rejectionReason = lead.rejection_reason
             ?? (lead.status === "rejected"
               ? "Afwijsreden ontbreekt op deze oudere lead. Probeer opnieuw te verdelen nadat de live router is bijgewerkt."
@@ -273,10 +356,24 @@ export default function Leads() {
           return (
             <TableRow key={lead.id} className="cursor-pointer" onClick={() => navigate(`/leads/${lead.id}`)}>
               <TableCell className="font-medium">{lead.name}</TableCell>
-              <TableCell>{lead.postcode}</TableCell>
               <TableCell><Badge variant="outline">{productLabels[lead.product]}</Badge></TableCell>
-              <TableCell className="text-muted-foreground">{lead.email || "—"}</TableCell>
-              <TableCell className="text-muted-foreground">{lead.campaign_source || "—"}</TableCell>
+              <TableCell>
+                {partnerBadges.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    {partnerBadges.map((partnerBadge, index) => (
+                      <Badge
+                        key={`${lead.id}-${partnerBadge.name}-${index}`}
+                        variant="outline"
+                        className={getPartnerDeliveryBadgeClasses(partnerBadge.state)}
+                      >
+                        {partnerBadge.name}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Nog niet verstuurd</span>
+                )}
+              </TableCell>
               <TableCell>
                 <div className="space-y-1">
                   <Badge variant={status.variant}>{status.label}</Badge>
@@ -451,7 +548,7 @@ export default function Leads() {
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Zoek op naam, email, telefoon, postcode..."
+              placeholder="Zoek op naam, email of telefoon..."
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
