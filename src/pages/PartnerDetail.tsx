@@ -29,6 +29,7 @@ import {
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type PartnerDistribution = Database["public"]["Tables"]["distributions"]["Row"] & {
   leads: Pick<
@@ -68,6 +69,7 @@ export default function PartnerDetail() {
         .from("partners")
         .select("*, partner_contacts(*)")
         .eq("id", id!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .single();
 
       if (!withContactsQuery.error) {
@@ -82,6 +84,7 @@ export default function PartnerDetail() {
         .from("partners")
         .select("*")
         .eq("id", id!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .single();
 
       if (fallbackQuery.error) throw fallbackQuery.error;
@@ -97,6 +100,7 @@ export default function PartnerDetail() {
         .from("distributions")
         .select("*, leads:lead_id (id, name, email, phone, postcode, product, created_at)")
         .eq("partner_id", id!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -114,6 +118,7 @@ export default function PartnerDetail() {
       const { data, error } = await supabase
         .from("delivery_logs")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .in("distribution_id", distributionIds)
         .order("created_at", { ascending: false });
 

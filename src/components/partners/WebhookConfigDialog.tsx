@@ -20,6 +20,7 @@ import {
   type WebhookPayloadFieldKey,
 } from "@/lib/webhook-config";
 import { Save, Settings2 } from "lucide-react";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type PartnerProductRow = Tables<"partner_products">;
 type LeadRow = Pick<
@@ -172,6 +173,7 @@ export function WebhookConfigDialog({
       const { data, error } = await supabase
         .from("leads")
         .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, external_lead_id, housing_data, tracking_data, source_payload, lead_source_id")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("product", product.product)
         .order("created_at", { ascending: false })
         .limit(1)

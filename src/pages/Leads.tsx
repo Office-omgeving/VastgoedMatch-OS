@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getLeadQualityScoreAccent, getLeadQualityStatusMeta, formatLeadQualityLineStatus, formatLeadQualityLineType } from "@/lib/lead-quality";
 import { downloadCSV } from "@/lib/utils";
 import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type LeadRow = Database["public"]["Tables"]["leads"]["Row"];
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
@@ -83,6 +84,7 @@ export default function Leads() {
       let query = supabase
         .from("leads")
         .select("*", { count: "exact" })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (search) {
@@ -113,6 +115,7 @@ export default function Leads() {
           const { count } = await supabase
             .from("leads")
             .select("id", { count: "exact", head: true })
+            .eq("app_namespace", APP_RECORD_NAMESPACE)
             .eq("quality_status", status);
           return [status, count ?? 0] as const;
         }),
@@ -121,6 +124,7 @@ export default function Leads() {
       const { count: blocked } = await supabase
         .from("leads")
         .select("id", { count: "exact", head: true })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("quality_block_distribution", true);
 
       return {
@@ -143,6 +147,7 @@ export default function Leads() {
       const { data, error } = await supabase
         .from("distributions")
         .select("id, lead_id, delivery_status, created_at, partners:partner_id (name)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .in("lead_id", visibleLeadIds)
         .order("created_at", { ascending: false });
 
@@ -162,6 +167,7 @@ export default function Leads() {
       const { data, error } = await supabase
         .from("delivery_logs")
         .select("distribution_id, status, created_at")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .in("distribution_id", distributionIds)
         .order("created_at", { ascending: false });
 
@@ -237,7 +243,7 @@ export default function Leads() {
 
   const distributeAll = useMutation({
     mutationFn: async () => {
-      const { data: newLeads } = await supabase.from("leads").select("id").eq("status", "new");
+      const { data: newLeads } = await supabase.from("leads").select("id").eq("app_namespace", APP_RECORD_NAMESPACE).eq("status", "new");
       const results = [];
       for (const lead of newLeads ?? []) {
         const { data, error } = await supabase.functions.invoke("distribute-lead", {
@@ -302,7 +308,7 @@ export default function Leads() {
   });
 
   const handleExport = async () => {
-    let query = supabase.from("leads").select("*").order("created_at", { ascending: false });
+    let query = supabase.from("leads").select("*").eq("app_namespace", APP_RECORD_NAMESPACE).order("created_at", { ascending: false });
     if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,postcode.ilike.%${search}%,phone.ilike.%${search}%`);
     if (statusFilter !== "all") query = query.eq("status", statusFilter as LeadStatus);
     if (productFilter !== "all") query = query.eq("product", productFilter as ProductType);

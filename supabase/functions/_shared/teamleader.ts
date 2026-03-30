@@ -1,3 +1,5 @@
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
+
 type JsonRecord = Record<string, unknown>;
 
 export type TeamleaderConfig = {
@@ -863,7 +865,7 @@ export function buildTeamleaderAccountConflictMessage(conflict: TeamleaderAccoun
 }
 
 export function getTeamleaderAccountConflictPublicMessage() {
-  return "Deze Teamleader-account is al gekoppeld aan een andere partner. Gebruik de juiste Teamleader-omgeving of neem contact op met TestAannemer.";
+  return "Deze Teamleader-account is al gekoppeld aan een andere partner. Gebruik de juiste Teamleader-omgeving of neem contact op met VastgoedMatch OS.";
 }
 
 export function markTeamleaderConnectionConflict(
@@ -915,7 +917,8 @@ export async function fetchTeamleaderAccountAssignments(
 ): Promise<TeamleaderAccountAssignment[]> {
   let query = serviceClient
     .from("partners")
-    .select("id, name, teamleader_connection_config, partner_products(product)");
+    .select("id, name, teamleader_connection_config, partner_products(product)")
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 
   if (excludePartnerId) {
     query = query.neq("id", excludePartnerId);

@@ -246,7 +246,7 @@ function buildEmailBodyHtml(renderedBody: string) {
 
   return `
     <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; color: #111827;">
-      <h2 style="margin: 0 0 20px; color: #111827; border-bottom: 2px solid #22c55e; padding-bottom: 10px;">Nieuwe Lead Ontvangen</h2>
+      <h2 style="margin: 0 0 20px; color: #111827; border-bottom: 2px solid #f86832; padding-bottom: 10px;">Nieuwe Lead Ontvangen</h2>
       <div style="border: 1px solid #e5e7eb; border-radius: 18px; background: #ffffff; padding: 20px;">
         ${bodyContent}
       </div>

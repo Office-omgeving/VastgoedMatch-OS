@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
-    const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
+    const fromName = Deno.env.get("MAIL_FROM_NAME") || "VastgoedMatch OS";
     if (!resendKey) {
       await reportAppError(supabase, {
         context: { to },

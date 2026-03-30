@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import SectorStrategyCard from "@/components/settings/SectorStrategyCard";
 import LeadScreeningTesterCard from "@/components/settings/LeadScreeningTesterCard";
 import LeadSourcesCard from "@/components/settings/LeadSourcesCard";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -69,6 +70,7 @@ function CreditSettingsCard() {
       const { data, error } = await supabase
         .from("credit_settings")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .limit(1)
         .single();
       if (error) throw error;
@@ -82,7 +84,8 @@ function CreditSettingsCard() {
       const { error } = await supabase
         .from("credit_settings")
         .update(updates)
-        .eq("id", settings.id);
+        .eq("id", settings.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -175,7 +178,7 @@ function RoutingRulesTab() {
   const { data: rules, isLoading } = useQuery({
     queryKey: ["routing-rules"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("routing_rules").select("*").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("routing_rules").select("*").eq("app_namespace", APP_RECORD_NAMESPACE).order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
@@ -184,14 +187,14 @@ function RoutingRulesTab() {
   const addMutation = useMutation({
     mutationFn: async () => {
       if (!name.trim()) throw new Error("Naam is verplicht");
-      const { error } = await supabase.from("routing_rules").insert({
+      const { error } = await supabase.from("routing_rules").insert(withAppNamespace({
         name: name.trim(),
         product: product && product !== "all" ? product : null,
         max_distributions_per_lead: parseInt(maxDist) || 3,
         cooldown_minutes: parseInt(cooldown) || 0,
         strategy,
         cross_product_dedup: crossProductDedup,
-      } as any);
+      } as any));
       if (error) throw error;
     },
     onSuccess: () => {
@@ -205,7 +208,7 @@ function RoutingRulesTab() {
 
   const toggleMutation = useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from("routing_rules").update({ is_active }).eq("id", id);
+      const { error } = await supabase.from("routing_rules").update({ is_active }).eq("id", id).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -215,7 +218,7 @@ function RoutingRulesTab() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("routing_rules").delete().eq("id", id);
+      const { error } = await supabase.from("routing_rules").delete().eq("id", id).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

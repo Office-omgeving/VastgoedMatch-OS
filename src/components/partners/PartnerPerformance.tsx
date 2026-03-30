@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
@@ -21,6 +22,7 @@ export function PartnerPerformance({ partnerId }: PartnerPerformanceProps) {
         .from("distributions")
         .select("id, delivery_status, created_at, lead_id")
         .eq("partner_id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("created_at", thirtyDaysAgo);
 
       if (distError) throw distError;
@@ -30,6 +32,7 @@ export function PartnerPerformance({ partnerId }: PartnerPerformanceProps) {
         .from("credit_requests")
         .select("id, status, created_at")
         .eq("partner_id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("created_at", thirtyDaysAgo);
 
       if (creditError) throw creditError;
@@ -39,6 +42,7 @@ export function PartnerPerformance({ partnerId }: PartnerPerformanceProps) {
         .from("distributions")
         .select("created_at")
         .eq("partner_id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false })
         .limit(1000);
 

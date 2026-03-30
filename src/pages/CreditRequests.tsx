@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type CreditStatus = Database["public"]["Enums"]["credit_status"];
 
@@ -40,6 +41,7 @@ export default function CreditRequests() {
       let query = supabase
         .from("credit_requests")
         .select("*, partners:partner_id (name), distributions:distribution_id (lead_id, leads:lead_id (name, product, postcode))")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (statusFilter !== "all") {
@@ -61,7 +63,8 @@ export default function CreditRequests() {
           reviewed_at: new Date().toISOString(),
           review_notes: notes || null,
         } as any)
-        .eq("id", id);
+        .eq("id", id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

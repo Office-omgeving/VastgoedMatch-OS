@@ -6,20 +6,20 @@ export default function TermsOfServicePage() {
       eyebrow="Terms"
       title="Gebruiksvoorwaarden"
       lastUpdated="20 maart 2026"
-      description="Deze gebruiksvoorwaarden gelden voor klanten die de TestAannemer Teamleader-integratie activeren via het TestAannemer-portaal of via de Teamleader Marketplace."
+      description="Deze gebruiksvoorwaarden gelden voor klanten die de VastgoedMatch OS Teamleader-integratie activeren via VastgoedMatch OS of via de Teamleader Marketplace."
     >
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">1. Toepassing</h2>
         <p>
-          Deze voorwaarden regelen het gebruik van de TestAannemer Teamleader-integratie. Door de koppeling te activeren,
-          bevestigt de gebruiker dat hij of zij bevoegd is om de betreffende Teamleader- en TestAannemer-omgeving te koppelen.
+          Deze voorwaarden regelen het gebruik van de VastgoedMatch OS Teamleader-integratie. Door de koppeling te activeren,
+          bevestigt de gebruiker dat hij of zij bevoegd is om de betreffende Teamleader- en VastgoedMatch OS-omgeving te koppelen.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">2. Beschrijving van de dienst</h2>
         <p>
-          De integratie stuurt nieuwe leads vanuit TestAannemer door naar Teamleader en kan, afhankelijk van de gekozen
+          De integratie stuurt nieuwe leads vanuit VastgoedMatch OS door naar Teamleader en kan, afhankelijk van de gekozen
           configuratie, nieuwe contacten en deals aanmaken. De klant beheert zelf welke Teamleader-account gekoppeld wordt
           en welke bedrijfsprocessen op die data steunen.
         </p>
@@ -28,7 +28,7 @@ export default function TermsOfServicePage() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">3. Verantwoordelijkheden van de klant</h2>
         <ul className="list-disc space-y-2 pl-5">
-          <li>De klant zorgt voor correcte en rechtmatige leaddata in TestAannemer.</li>
+          <li>De klant zorgt voor correcte en rechtmatige leaddata in VastgoedMatch OS.</li>
           <li>De klant gebruikt alleen Teamleader-accounts waarvoor hij of zij bevoegd is.</li>
           <li>De klant controleert na activatie of de integratie met de juiste Teamleader-omgeving verbonden is.</li>
           <li>De klant blijft verantwoordelijk voor de interne opvolging van contacten, deals en CRM-processen in Teamleader.</li>

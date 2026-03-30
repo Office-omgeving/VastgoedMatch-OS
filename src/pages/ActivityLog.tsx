@@ -9,6 +9,7 @@ import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Search, Activity } from "lucide-react";
 import { format } from "date-fns";
 import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,6 +40,7 @@ export default function ActivityLog() {
       let query = supabase
         .from("activity_logs")
         .select("*", { count: "exact" })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (entityFilter !== "all") query = query.eq("entity_type", entityFilter);

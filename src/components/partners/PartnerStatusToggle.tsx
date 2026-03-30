@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type PartnerStatus = Database["public"]["Enums"]["partner_status"];
 
@@ -22,7 +23,7 @@ export function PartnerStatusToggle({ partnerId, currentStatus }: PartnerStatusT
 
   const mutation = useMutation({
     mutationFn: async (status: PartnerStatus) => {
-      const { error } = await supabase.from("partners").update({ status }).eq("id", partnerId);
+      const { error } = await supabase.from("partners").update({ status }).eq("id", partnerId).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

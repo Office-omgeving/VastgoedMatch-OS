@@ -2,6 +2,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getPortalTestMode } from "../_shared/portal-test-mode.ts";
 import { screenLeadQuality } from "../_shared/lead-quality.ts";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
+import { resolveWebhookAddressParts } from "../../../src/lib/lead-address.ts";
+import { formEntriesToJson, isWebhookBodyRecord, parseStructuredWebhookBody, type JsonRecord } from "../../../src/lib/webhook-body.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -127,7 +130,6 @@ const HOUSING_KEY_ALIASES: Record<string, string> = {
 const FORWARD_WEBHOOK_TIMEOUT_MS = 8000;
 const DISTRIBUTE_LEAD_TIMEOUT_MS = 15000;
 
-type JsonRecord = Record<string, unknown>;
 type LeadSourceConfig = {
   api_key: string;
   capture_raw_payload: boolean;
@@ -215,9 +217,7 @@ type ReplayLeadRow = Pick<
   | "tracking_data"
 >;
 
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isRecord = isWebhookBodyRecord;
 
 function getString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
@@ -303,6 +303,10 @@ function assignHousingValue(target: JsonRecord, rawKey: string, value: unknown) 
   target[canonicalKey] = value;
 }
 
+function resolvePostcode(body: JsonRecord): string | null {
+  return resolveWebhookAddressParts(body).postcode;
+}
+
 function extractHousingData(body: JsonRecord): JsonRecord | null {
   const base: JsonRecord = {};
 
@@ -317,6 +321,23 @@ function extractHousingData(body: JsonRecord): JsonRecord | null {
       if (value === undefined || value === null || value === "") continue;
       assignHousingValue(base, key, value);
     }
+  }
+
+  const resolvedAddress = resolveWebhookAddressParts(body);
+  const city = resolvedAddress.city;
+  const postcode = resolvedAddress.postcode;
+  const normalizedStreetAddress = resolvedAddress.streetAddress;
+
+  if (normalizedStreetAddress) {
+    assignHousingValue(base, "straatnaam_en_nummer", normalizedStreetAddress);
+  }
+
+  if (city) {
+    assignHousingValue(base, "city", city);
+  }
+
+  if (postcode) {
+    assignHousingValue(base, "postcode", postcode);
   }
 
   for (const [key, value] of Object.entries(body)) {
@@ -358,7 +379,7 @@ function validateEmail(email: string | null | undefined): string | null {
 }
 
 function validatePostcode(postcode: string | null | undefined): string | null {
-  if (!postcode || postcode.trim() === "") return "Postcode is verplicht";
+  if (!postcode || postcode.trim() === "") return null;
   const trimmed = postcode.trim().toUpperCase().replace(/\s/g, "");
   if (/^\d{4}$/.test(trimmed)) {
     const num = parseInt(trimmed);
@@ -371,6 +392,10 @@ function validatePostcode(postcode: string | null | undefined): string | null {
     return "Ongeldige Nederlandse postcode";
   }
   return "Ongeldige postcode: gebruik BE (1234) of NL (1234AB) formaat";
+}
+
+function hasUsablePostcode(postcode: string | null | undefined) {
+  return Boolean(postcode && postcode.trim() && postcode.trim() !== "0000");
 }
 
 function extractAuthorizationToken(req: Request): string | null {
@@ -476,7 +501,7 @@ async function resolveLeadSource(supabase: ReturnType<typeof createClient>, req:
     return { source: null, attempted: false };
   }
 
-  let query = supabase.from("lead_sources").select("*").eq("is_active", true);
+  let query = supabase.from("lead_sources").select("*").eq("app_namespace", APP_RECORD_NAMESPACE).eq("is_active", true);
   if (sourceKey) {
     query = query.eq("ingest_key", sourceKey);
   } else if (sourceSlug) {
@@ -499,7 +524,7 @@ function buildLeadPreview(params: {
   const firstName = resolveFirstName(body);
   const lastName = resolveLastName(body);
   const name = resolveName(body);
-  const postcode = getString(body.postcode) || getString(body.zipcode) || getString(body.postal_code);
+  const postcode = resolvePostcode(body);
   const product = source?.default_product || getString(body.product) || null;
   const email = getString(body.email)?.toLowerCase() || null;
   const phone = getString(body.phone) || getString(body.telephone) || getString(body.mobile);
@@ -623,7 +648,7 @@ async function logForwardAttempt(
     }, FORWARD_WEBHOOK_TIMEOUT_MS);
     const responseBody = await response.text().catch(() => null);
 
-    await supabase.from("lead_source_forward_logs").insert({
+    await supabase.from("lead_source_forward_logs").insert(withAppNamespace({
       lead_source_id: leadSourceId,
       lead_id: leadId,
       target_url: source.forward_webhook_url,
@@ -631,7 +656,7 @@ async function logForwardAttempt(
       status_code: response.status,
       response_body: response.ok ? responseBody : null,
       error_message: response.ok ? null : responseBody || `HTTP ${response.status}`,
-    });
+    }));
 
     if (!response.ok) {
       await reportAppError(supabase, {
@@ -650,13 +675,13 @@ async function logForwardAttempt(
       });
     }
   } catch (error) {
-    await supabase.from("lead_source_forward_logs").insert({
+    await supabase.from("lead_source_forward_logs").insert(withAppNamespace({
       lead_source_id: leadSourceId,
       lead_id: leadId,
       target_url: source.forward_webhook_url,
       status: "failed",
       error_message: String(error),
-    });
+    }));
     await reportAppError(supabase, {
       context: {
         lead_id: leadId,
@@ -725,6 +750,7 @@ async function findExistingLeadForSameProduct(
     const { data: emailMatches, error } = await supabase
       .from("leads")
       .select(selectFields)
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("email", email)
       .eq("postcode", postcode)
       .eq("product", product)
@@ -741,6 +767,7 @@ async function findExistingLeadForSameProduct(
     const { data: phoneCandidates, error } = await supabase
       .from("leads")
       .select(selectFields)
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("postcode", postcode)
       .eq("product", product)
       .not("phone", "is", null)
@@ -907,6 +934,27 @@ function queueLeadPostProcessing(params: Parameters<typeof runLeadPostProcessing
   })(), `receive-lead post-processing (${params.lead.id})`);
 }
 
+async function parseIncomingRequestBody(req: Request): Promise<JsonRecord | null> {
+  const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
+
+  if (
+    contentType.includes("multipart/form-data") ||
+    contentType.includes("application/x-www-form-urlencoded")
+  ) {
+    const formData = await req.formData().catch(() => null);
+    if (!formData) return null;
+
+    const entries = Array.from(formData.entries())
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string");
+
+    const parsed = formEntriesToJson(entries);
+    return Object.keys(parsed).length > 0 ? parsed : {};
+  }
+
+  const rawBody = await req.text().catch(() => "");
+  return parseStructuredWebhookBody(rawBody, contentType);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -924,7 +972,7 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
-  const parsedBody = await req.json().catch(() => null);
+  const parsedBody = await parseIncomingRequestBody(req);
   if (!isRecord(parsedBody)) {
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
       status: 400,
@@ -959,6 +1007,7 @@ Deno.serve(async (req) => {
         .from("lead_sources")
         .select("*")
         .eq("id", sourceId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .maybeSingle();
 
       if (sourceError) throw sourceError;
@@ -982,6 +1031,7 @@ Deno.serve(async (req) => {
         const { data: recentLead, error: recentLeadError } = await supabase
           .from("leads")
           .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, external_lead_id, housing_data, tracking_data, source_payload")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("lead_source_id", source.id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -1037,7 +1087,8 @@ Deno.serve(async (req) => {
             webhook_preview_sample: previewSample,
           },
         })
-        .eq("id", source.id);
+        .eq("id", source.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (updateError) throw updateError;
 
@@ -1133,7 +1184,7 @@ Deno.serve(async (req) => {
 
     if (validationErrors.length > 0) {
       const validationMessage = `Lead rejected due to validation errors: ${validationErrors.join("; ")}`;
-      const { data: rejectedLead, error } = await supabase.from("leads").insert({
+      const { data: rejectedLead, error } = await supabase.from("leads").insert(withAppNamespace({
         ...leadBase,
         housing_data: {
           ...(housingData ?? {}),
@@ -1141,7 +1192,7 @@ Deno.serve(async (req) => {
         },
         rejection_reason: validationMessage,
         status: "rejected",
-      }).select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, lead_source_id, external_lead_id").single();
+      })).select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, lead_source_id, external_lead_id").single();
 
       if (error) {
         console.error("Insert error:", error);
@@ -1190,13 +1241,15 @@ Deno.serve(async (req) => {
     }
 
     const dupeWindow = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-    const existingLead = await findExistingLeadForSameProduct(supabase, {
-      dupeWindow,
-      email,
-      phone,
-      postcode: resolvedPostcode,
-      product: resolvedProduct,
-    });
+    const existingLead = hasUsablePostcode(resolvedPostcode)
+      ? await findExistingLeadForSameProduct(supabase, {
+        dupeWindow,
+        email,
+        phone,
+        postcode: resolvedPostcode,
+        product: resolvedProduct,
+      })
+      : null;
 
     if (existingLead) {
       const nextStatus = existingLead.status === "rejected" || existingLead.status === "duplicate"
@@ -1233,6 +1286,7 @@ Deno.serve(async (req) => {
           tracking_data: mergedTrackingData,
         })
         .eq("id", existingLead.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, updated_at, lead_source_id, external_lead_id")
         .single();
 
@@ -1256,6 +1310,7 @@ Deno.serve(async (req) => {
       const { count: existingDistributionCount, error: distCountError } = await supabase
         .from("distributions")
         .select("id", { count: "exact", head: true })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("lead_id", existingLead.id);
 
       if (distCountError) {
@@ -1269,7 +1324,7 @@ Deno.serve(async (req) => {
         mode: "update",
         product: resolvedProduct,
         req,
-        shouldDistribute: nextStatus === "new" && !distCountError && (existingDistributionCount ?? 0) === 0,
+        shouldDistribute: hasUsablePostcode(resolvedPostcode) && nextStatus === "new" && !distCountError && (existingDistributionCount ?? 0) === 0,
         source,
         supabase,
         testModeEnabled: testMode.enabled,
@@ -1293,10 +1348,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: lead, error } = await supabase.from("leads").insert({
+    const { data: lead, error } = await supabase.from("leads").insert(withAppNamespace({
       ...leadBase,
       status: "new",
-    }).select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, lead_source_id, external_lead_id").single();
+    })).select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, housing_data, tracking_data, source_payload, status, created_at, lead_source_id, external_lead_id").single();
 
     if (error) {
       console.error("Insert error:", error);
@@ -1322,7 +1377,7 @@ Deno.serve(async (req) => {
       mode: "create",
       product: resolvedProduct,
       req,
-      shouldDistribute: true,
+      shouldDistribute: hasUsablePostcode(resolvedPostcode),
       source,
       supabase,
       testModeEnabled: testMode.enabled,

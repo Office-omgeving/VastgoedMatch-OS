@@ -1,4 +1,13 @@
-project_id = "lmmzwyiqtsiiqkehbjfw"
+# Dedicated project guardrail:
+# - This repo links to its own Supabase project `owqvxyzyouvmlsfizulq`
+# - New VASTGOEDMATCH OS database objects still live in schema `vastgoedmatch_os`
+project_id = "owqvxyzyouvmlsfizulq"
+
+[api]
+enabled = true
+schemas = ["public", "storage", "graphql_public", "vastgoedmatch_os"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
 
 [auth]
 enabled = true
@@ -67,4 +76,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.teamleader-self-heal]
+verify_jwt = false
+
+[functions.vastgoedmatch-screen-partner-websites]
+verify_jwt = false
+
+[functions.vastgoedmatch-capture-screening-proof]
 verify_jwt = false

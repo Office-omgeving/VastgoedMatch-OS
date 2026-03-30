@@ -55,6 +55,7 @@ import {
   upsertLeadCity,
   upsertLeadStreetAddress,
 } from "@/lib/lead-editing";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
 type ProductType = Database["public"]["Enums"]["product_type"];
@@ -234,7 +235,7 @@ export default function LeadDetail() {
   const { data: lead, isLoading } = useQuery({
     queryKey: ["lead", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("leads").select("*").eq("id", id!).single();
+      const { data, error } = await supabase.from("leads").select("*").eq("id", id!).eq("app_namespace", APP_RECORD_NAMESPACE).single();
       if (error) throw error;
       return data;
     },
@@ -247,6 +248,7 @@ export default function LeadDetail() {
       const { data, error } = await supabase
         .from("distributions")
         .select("*, partners:partner_id (name)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("lead_id", id!)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -264,6 +266,7 @@ export default function LeadDetail() {
       const { data, error } = await supabase
         .from("delivery_logs")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .in("distribution_id", distIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -281,6 +284,7 @@ export default function LeadDetail() {
       const { data, error } = await supabase
         .from("credit_requests")
         .select("*, partners:partner_id (name)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .in("distribution_id", distIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -334,7 +338,8 @@ export default function LeadDetail() {
     const { error: updateError } = await supabase
       .from("leads")
       .update(payload)
-      .eq("id", id);
+      .eq("id", id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
     if (updateError) throw updateError;
 
     const { data: screeningData, error: screeningError } = await supabase.functions.invoke("screen-lead-quality", {
@@ -448,7 +453,8 @@ export default function LeadDetail() {
           reason: trimmedReason,
           userId: user?.id ?? null,
         }))
-        .eq("id", distributionId);
+        .eq("id", distributionId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw new Error(formatDistributionBillingErrorMessage(error.message));
     },
@@ -1086,7 +1092,8 @@ function CreditRequestsSection({ creditRequests }: { creditRequests: CreditReque
           reviewed_at: new Date().toISOString(),
           review_notes: notes || null,
         })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

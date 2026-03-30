@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,6 +31,7 @@ Deno.serve(async (req) => {
     const { data: partner, error: partnerError } = await supabase
       .from("partners")
       .select("id, name")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("crm_api_key", apiKey)
       .single();
 
@@ -63,7 +65,7 @@ Deno.serve(async (req) => {
     }
 
     // Find matching leads
-    let query = supabase.from("leads").select("id");
+    let query = supabase.from("leads").select("id").eq("app_namespace", APP_RECORD_NAMESPACE);
     if (email) {
       query = query.eq("email", email.trim().toLowerCase());
     } else if (phone) {
@@ -86,6 +88,7 @@ Deno.serve(async (req) => {
     const { data: distributions, error: distError } = await supabase
       .from("distributions")
       .select("id, partner_id, lead_id")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .in("lead_id", leadIds)
       .eq("partner_id", partner.id);
     if (distError) throw distError;
@@ -102,6 +105,7 @@ Deno.serve(async (req) => {
     const { data: existingCredits } = await supabase
       .from("credit_requests")
       .select("distribution_id")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .in("distribution_id", distIds);
 
     const existingSet = new Set(existingCredits?.map((c) => c.distribution_id) ?? []);
@@ -123,7 +127,7 @@ Deno.serve(async (req) => {
     };
     const creditReason = reasonMap[reason ?? "lost"] ?? "geen_koopintentie";
 
-    const inserts = eligibleDists.map((d) => ({
+    const inserts = eligibleDists.map((d) => withAppNamespace({
       distribution_id: d.id,
       partner_id: d.partner_id,
       reason: creditReason,

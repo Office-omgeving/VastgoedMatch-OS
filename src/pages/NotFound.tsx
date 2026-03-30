@@ -7,10 +7,10 @@ const NotFound = () => {
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-    document.title = "Pagina niet gevonden | TestAannemer Portaal";
+    document.title = "Pagina niet gevonden | VastgoedMatch OS";
 
     return () => {
-      document.title = "TestAannemer Portaal";
+      document.title = "VastgoedMatch OS";
     };
   }, [location.pathname]);
 
@@ -20,7 +20,7 @@ const NotFound = () => {
         <div className="mb-6 flex items-center gap-4">
           <BrandLogo className="h-12 w-12" />
           <div>
-            <p className="text-sm font-medium text-muted-foreground">TestAannemer Portaal</p>
+            <p className="text-sm font-medium text-muted-foreground">VastgoedMatch OS</p>
             <h1 className="text-3xl font-semibold tracking-tight">Pagina niet gevonden</h1>
           </div>
         </div>

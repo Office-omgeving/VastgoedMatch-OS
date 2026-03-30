@@ -6,6 +6,7 @@ import {
   getProductDisplayName,
 } from "../_shared/delivery-payload.ts";
 import { filterWebhookLeadPayload } from "../../../src/lib/webhook-config.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -97,6 +98,7 @@ async function resolveSampleLead(
   const { data: recentLead, error: recentLeadError } = await supabase
     .from("leads")
     .select("id, name, first_name, last_name, email, phone, postcode, product, housing_data, campaign_source, external_lead_id, source_payload, tracking_data, lead_source_id")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .eq("product", product)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -116,6 +118,7 @@ async function resolveSampleLead(
   const { data: leadSources, error: leadSourcesError } = await supabase
     .from("lead_sources")
     .select("id, name, extra_config")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .eq("default_product", product);
 
   if (leadSourcesError) throw leadSourcesError;
@@ -168,8 +171,9 @@ Deno.serve(async (req) => {
 
     const { data: partnerProduct, error: partnerProductError } = await supabase
       .from("partner_products")
-      .select("id, partner_id, product, webhook_url, webhook_config, partners:partner_id(id, name, user_id)")
+      .select("id, partner_id, product, webhook_url, webhook_config, partners:partner_id(id, name, user_id, app_namespace)")
       .eq("id", partnerProductId)
+      .eq("partners.app_namespace", APP_RECORD_NAMESPACE)
       .maybeSingle();
 
     if (partnerProductError) throw partnerProductError;

@@ -13,6 +13,7 @@ import { TemplateVariablePicker, type TemplateVariableSection } from "@/componen
 import { toast } from "@/hooks/use-toast";
 import { getLeadSampleFromPreview } from "@/lib/lead-source-preview";
 import { Mail, Save } from "lucide-react";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type PartnerProductRow = Tables<"partner_products">;
 type LeadRow = Pick<
@@ -446,7 +447,7 @@ function buildEmailBodyHtml(renderedBody: string) {
 
   return `
     <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; color: #111827;">
-      <h2 style="margin: 0 0 20px; color: #111827; border-bottom: 2px solid #22c55e; padding-bottom: 10px;">Nieuwe Lead Ontvangen</h2>
+      <h2 style="margin: 0 0 20px; color: #111827; border-bottom: 2px solid #f86832; padding-bottom: 10px;">Nieuwe Lead Ontvangen</h2>
       <div style="border: 1px solid #e5e7eb; border-radius: 18px; background: #ffffff; padding: 20px;">
         ${bodyContent}
       </div>
@@ -488,6 +489,7 @@ export function EmailTemplateConfigDialog({
       const { data, error } = await supabase
         .from("lead_sources")
         .select("id, name, slug, default_product, extra_config")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("default_product", product.product)
         .order("name");
 
@@ -505,6 +507,7 @@ export function EmailTemplateConfigDialog({
       let query = supabase
         .from("leads")
         .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, external_lead_id, housing_data, tracking_data, source_payload, lead_source_id")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("product", product.product)
         .order("created_at", { ascending: false })
         .limit(1);

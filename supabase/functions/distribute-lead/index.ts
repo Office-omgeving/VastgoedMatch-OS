@@ -24,6 +24,7 @@ import { reportAppError } from "../_shared/error-monitoring.ts";
 import { partnerCanReceiveLeads } from "../_shared/partner-status.ts";
 import { getCoverageState, normalizeRoutingPostcode } from "../../../src/lib/postcode-routing.ts";
 import { filterWebhookLeadPayload } from "../../../src/lib/webhook-config.ts";
+import { APP_RECORD_NAMESPACE, getAppRoundRobinKey, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,7 +48,8 @@ async function rejectLeadWithReason(
   await supabase
     .from("leads")
     .update({ rejection_reason: rejectionReason, status: "rejected" })
-    .eq("id", leadId);
+    .eq("id", leadId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 }
 
 async function updatePartnerTeamleaderConnectionConfig(
@@ -58,7 +60,8 @@ async function updatePartnerTeamleaderConnectionConfig(
   const { error } = await supabase
     .from("partners")
     .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
-    .eq("id", partnerId);
+    .eq("id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 
   if (error) throw error;
 }
@@ -139,14 +142,14 @@ async function insertDeliveryLog(
   supabase: ReturnType<typeof createClient>,
   payload: Record<string, unknown>,
 ) {
-  const { error } = await supabase.from("delivery_logs").insert(payload);
+  const { error } = await supabase.from("delivery_logs").insert(withAppNamespace(payload));
   if (!error) return;
 
   if ("response_body" in payload && typeof error.message === "string" && error.message.includes("response_body")) {
     const fallbackPayload = { ...payload };
     delete fallbackPayload.response_body;
 
-    const { error: fallbackError } = await supabase.from("delivery_logs").insert(fallbackPayload);
+    const { error: fallbackError } = await supabase.from("delivery_logs").insert(withAppNamespace(fallbackPayload));
     if (!fallbackError) {
       console.warn("delivery_logs.response_body ontbreekt; log bewaard zonder response preview");
       return;
@@ -250,6 +253,7 @@ Deno.serve(async (req) => {
       .from("leads")
       .select("*")
       .eq("id", lead_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .single();
 
     if (leadErr || !lead) {
@@ -297,6 +301,7 @@ Deno.serve(async (req) => {
     const { data: allRules } = await supabase
       .from("routing_rules")
       .select("*")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("is_active", true)
       .order("created_at", { ascending: false });
 
@@ -313,6 +318,7 @@ Deno.serve(async (req) => {
     const { data: existingDist } = await supabase
       .from("distributions")
       .select("partner_id")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("lead_id", lead_id);
 
     const existingCount = existingDist?.length ?? 0;
@@ -378,6 +384,7 @@ Deno.serve(async (req) => {
         const { data: emailMatches } = await supabase
           .from("leads")
           .select("id")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("email", lead.email)
           .eq("postcode", lead.postcode)
           .neq("id", lead_id);
@@ -389,6 +396,7 @@ Deno.serve(async (req) => {
         const { data: phoneCandidates } = await supabase
           .from("leads")
           .select("id, phone")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("postcode", lead.postcode)
           .neq("id", lead_id)
           .not("phone", "is", null);
@@ -407,6 +415,7 @@ Deno.serve(async (req) => {
         const { data: crossDist } = await supabase
           .from("distributions")
           .select("partner_id")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .in("lead_id", relatedLeadIds);
 
         crossDist?.forEach((d) => crossProductExcluded.add(d.partner_id));
@@ -480,12 +489,14 @@ Deno.serve(async (req) => {
     const { data: dailyCounts } = await supabase
       .from("distributions")
       .select("partner_id")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .in("partner_id", partnerIds)
       .gte("created_at", todayStart.toISOString());
 
     const { data: monthlyCounts } = await supabase
       .from("distributions")
       .select("partner_id")
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .in("partner_id", partnerIds)
       .gte("created_at", monthStart.toISOString());
 
@@ -505,6 +516,7 @@ Deno.serve(async (req) => {
       ? await supabase
           .from("distributions")
           .select("partner_id")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .in("partner_id", partnerIds)
           .gte("created_at", cooldownCutoff)
       : { data: [] };
@@ -540,10 +552,12 @@ Deno.serve(async (req) => {
     switch (strategy) {
       case "round_robin": {
         // Get last assigned partner for this product
+        const rrProductKey = getAppRoundRobinKey(lead.product);
         const { data: rrState } = await supabase
           .from("round_robin_state")
           .select("last_partner_id")
-          .eq("product", lead.product)
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
+          .eq("product", rrProductKey)
           .single();
 
         const lastPartnerId = rrState?.last_partner_id;
@@ -607,7 +621,7 @@ Deno.serve(async (req) => {
     }
 
     // 10. Create distributions
-    const distributions = toDistribute.map((pp) => ({
+    const distributions = toDistribute.map((pp) => withAppNamespace({
       lead_id: lead_id,
       partner_id: pp.partner_id,
       price_cents: pp.lead_price_cents,
@@ -643,7 +657,11 @@ Deno.serve(async (req) => {
       await supabase
         .from("round_robin_state")
         .upsert(
-          { product: lead.product, last_partner_id: lastAssigned, updated_at: new Date().toISOString() },
+          withAppNamespace({
+            product: getAppRoundRobinKey(lead.product),
+            last_partner_id: lastAssigned,
+            updated_at: new Date().toISOString(),
+          }),
           { onConflict: "product" }
         );
     }
@@ -652,7 +670,8 @@ Deno.serve(async (req) => {
     await supabase
       .from("leads")
       .update({ rejection_reason: null, status: "distributed" })
-      .eq("id", lead_id);
+      .eq("id", lead_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     // 13. Deliver via webhook and/or email if configured
     const leadPayload = buildDeliveryLeadPayload(lead);
@@ -736,7 +755,7 @@ Deno.serve(async (req) => {
         attemptedDelivery = true;
         try {
           const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
-          const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
+          const fromName = Deno.env.get("MAIL_FROM_NAME") || "VastgoedMatch OS";
           const preview = buildLeadEmailPreview({
             emailTemplateConfig: (pp as any).email_template_config,
             fromEmail,
@@ -899,7 +918,8 @@ Deno.serve(async (req) => {
             delivery_status: deliveredSuccessfully ? "delivered" : attemptedDelivery ? "failed" : "pending",
             delivered_at: deliveredSuccessfully ? new Date().toISOString() : null,
           })
-          .eq("id", distId);
+          .eq("id", distId)
+          .eq("app_namespace", APP_RECORD_NAMESPACE);
       }
     }
 

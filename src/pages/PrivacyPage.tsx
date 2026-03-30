@@ -6,12 +6,12 @@ export default function PrivacyPage() {
       eyebrow="Privacy"
       title="Privacyverklaring"
       lastUpdated="20 maart 2026"
-      description="Deze privacyverklaring beschrijft hoe de TestAannemer Teamleader-integratie persoonsgegevens verwerkt wanneer een klant de koppeling activeert via de Teamleader Marketplace of via het TestAannemer-portaal."
+      description="Deze privacyverklaring beschrijft hoe de VastgoedMatch OS Teamleader-integratie persoonsgegevens verwerkt wanneer een klant de koppeling activeert via de Teamleader Marketplace of via VastgoedMatch OS."
     >
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">1. Wie verwerkt de gegevens?</h2>
         <p>
-          De TestAannemer Teamleader-integratie wordt beheerd door Red Pepper. Voor vragen over privacy, inzage,
+          De VastgoedMatch OS Teamleader-integratie wordt beheerd door Red Pepper. Voor vragen over privacy, inzage,
           correctie of verwijdering kan je contact opnemen via <a className="text-primary underline-offset-4 hover:underline" href="mailto:office@red-pepper.be">office@red-pepper.be</a>.
         </p>
       </section>
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">2. Doel van de integratie</h2>
         <p>
-          De integratie laat klanten toe om nieuwe leads uit TestAannemer automatisch naar hun Teamleader-omgeving te
+          De integratie laat klanten toe om nieuwe leads uit VastgoedMatch OS automatisch naar hun Teamleader-omgeving te
           sturen. De koppeling is bedoeld voor het aanmaken van nieuwe contacten en, indien geactiveerd, nieuwe deals.
         </p>
       </section>
@@ -29,8 +29,8 @@ export default function PrivacyPage() {
         <p>Bij gebruik van de integratie kunnen we de volgende gegevens verwerken:</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>Basisgegevens van de Teamleader-koppeling, zoals accountnaam, account-e-mail en OAuth-tokens.</li>
-          <li>Leadgegevens die een klant via TestAannemer ontvangt, zoals naam, e-mailadres, telefoonnummer, adres, postcode, plaats en gekozen dienst.</li>
-          <li>Eventuele aanvullende velden die door de klant zelf in TestAannemer of in de leadbron zijn toegevoegd, voor zover die nodig zijn om de lead correct door te sturen.</li>
+          <li>Leadgegevens die een klant via VastgoedMatch OS ontvangt, zoals naam, e-mailadres, telefoonnummer, adres, postcode, plaats en gekozen dienst.</li>
+          <li>Eventuele aanvullende velden die door de klant zelf in VastgoedMatch OS of in de leadbron zijn toegevoegd, voor zover die nodig zijn om de lead correct door te sturen.</li>
           <li>Technische loggegevens die nodig zijn voor foutopsporing, beveiliging en support.</li>
         </ul>
       </section>
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
         <p>
           We verwerken persoonsgegevens uitsluitend om de integratie uit te voeren, support te leveren, beveiligingsproblemen
           op te volgen en de betrouwbaarheid van de koppeling te verbeteren. De klant die de integratie activeert blijft
-          verantwoordelijk voor de rechtmatige basis om leadgegevens in TestAannemer en Teamleader te verwerken.
+          verantwoordelijk voor de rechtmatige basis om leadgegevens in VastgoedMatch OS en Teamleader te verwerken.
         </p>
       </section>
 
@@ -57,7 +57,7 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-foreground">6. Delen van gegevens</h2>
         <p>
           Gegevens worden alleen gedeeld met diensten die nodig zijn om de integratie te laten werken, zoals Teamleader,
-          de hosting- en database-infrastructuur van het TestAannemer-portaal en noodzakelijke support- of monitoringtools.
+          de hosting- en database-infrastructuur van VastgoedMatch OS en noodzakelijke support- of monitoringtools.
           We verkopen geen persoonsgegevens en gebruiken de gegevens niet voor advertenties van derden.
         </p>
       </section>
@@ -65,7 +65,7 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">7. Bewaring en beveiliging</h2>
         <p>
-          OAuth- en configuratiegegevens worden beveiligd bewaard binnen de infrastructuur van het TestAannemer-portaal.
+          OAuth- en configuratiegegevens worden beveiligd bewaard binnen de infrastructuur van VastgoedMatch OS.
           Toegang is beperkt tot bevoegde beheerders en supportmedewerkers die de koppeling moeten beheren. Logs en
           configuratiegegevens worden niet langer bewaard dan nodig voor operationele opvolging, support en wettelijke
           verplichtingen.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 export function usePartnerRole() {
   const { user } = useAuth();
@@ -25,6 +26,7 @@ export function usePartnerRole() {
       const { data: partnerData } = await supabase
         .from("partners")
         .select("id")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("user_id", user!.id)
         .maybeSingle();
 

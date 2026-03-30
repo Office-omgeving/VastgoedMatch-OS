@@ -13,6 +13,7 @@ import {
   withTeamleaderTokenIdentity,
 } from "../_shared/teamleader.ts";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,7 +64,8 @@ async function updatePartnerConnectionConfig(
   const { error } = await serviceClient
     .from("partners")
     .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
-    .eq("id", partnerId);
+    .eq("id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 
   if (error) throw error;
 }
@@ -165,6 +167,7 @@ async function getRetryCandidates(
     .from("distributions")
     .select("id, created_at")
     .eq("partner_id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .order("created_at", { ascending: false });
 
   if (distributionIds?.length) {
@@ -182,6 +185,7 @@ async function getRetryCandidates(
   const { data: logs, error: logsError } = await serviceClient
     .from("delivery_logs")
     .select("distribution_id, status, created_at")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .eq("channel", "teamleader")
     .in("distribution_id", ids)
     .order("created_at", { ascending: false });
@@ -263,7 +267,8 @@ Deno.serve(async (req) => {
 
     let query = serviceClient
       .from("partner_products")
-      .select("id, partner_id, product, teamleader_config, partners!inner(id, name, teamleader_connection_config)");
+      .select("id, partner_id, product, teamleader_config, partners!inner(id, name, app_namespace, teamleader_connection_config)")
+      .eq("partners.app_namespace", APP_RECORD_NAMESPACE);
 
     if (partnerId) {
       query = query.eq("partner_id", partnerId);

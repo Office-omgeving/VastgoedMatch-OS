@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -79,7 +80,8 @@ Deno.serve(async (req) => {
     const { error: updateError } = await supabaseAdmin
       .from("partners")
       .update({ user_id: newUser.user.id })
-      .eq("id", partner_id);
+      .eq("id", partner_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     if (updateError) {
       return new Response(JSON.stringify({ error: updateError.message }), {

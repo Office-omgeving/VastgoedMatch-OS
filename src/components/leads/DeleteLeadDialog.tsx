@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 interface DeleteLeadDialogProps {
   leadId: string;
@@ -27,7 +28,7 @@ export function DeleteLeadDialog({ leadId, leadName }: DeleteLeadDialogProps) {
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("leads").delete().eq("id", leadId);
+      const { error } = await supabase.from("leads").delete().eq("id", leadId).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

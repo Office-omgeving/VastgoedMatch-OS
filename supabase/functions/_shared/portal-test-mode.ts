@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 export type PortalTestMode = {
   enabled: boolean;
@@ -10,6 +11,7 @@ export async function getPortalTestMode(supabase: ReturnType<typeof createClient
   const { data, error } = await supabase
     .from("credit_settings")
     .select("test_mode_enabled, test_mode_enabled_at, test_mode_enabled_by")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .limit(1)
     .maybeSingle();
 

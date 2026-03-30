@@ -10,6 +10,7 @@ import { AddPartnerDialog } from "@/components/partners/AddPartnerDialog";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Search } from "lucide-react";
 import { usePaginatedQuery } from "@/hooks/usePaginatedQuery";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 const statusMap = {
   active: { label: "Actief", variant: "default" as const },
@@ -37,6 +38,7 @@ export default function Partners() {
       let query = supabase
         .from("partners")
         .select("*, partner_products (product, lead_price_cents)", { count: "exact" })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (search) {

@@ -22,6 +22,7 @@ import { getPortalTestMode } from "../_shared/portal-test-mode.ts";
 import { reportAppError } from "../_shared/error-monitoring.ts";
 import { getPartnerStatusBlockReason, partnerCanReceiveLeads } from "../_shared/partner-status.ts";
 import { filterWebhookLeadPayload } from "../../../src/lib/webhook-config.ts";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -64,7 +65,8 @@ async function getTeamleaderAccessToken(
       const { error } = await supabase
         .from("partners")
         .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
-        .eq("id", partnerId);
+        .eq("id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw error;
     } catch (error) {
@@ -72,7 +74,8 @@ async function getTeamleaderAccessToken(
       const { error: updateError } = await supabase
         .from("partners")
         .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(nextConfig)) })
-        .eq("id", partnerId);
+        .eq("id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (updateError) throw updateError;
       throw error;
@@ -89,7 +92,8 @@ async function getTeamleaderAccessToken(
     const { error } = await supabase
       .from("partners")
       .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(resolvedConfig)) })
-      .eq("id", partnerId);
+      .eq("id", partnerId)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     if (error) throw error;
   }
@@ -101,7 +105,8 @@ async function getTeamleaderAccessToken(
       const { error } = await supabase
         .from("partners")
         .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(conflictConfig)) })
-        .eq("id", partnerId);
+        .eq("id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw error;
       throw new Error(buildTeamleaderAccountConflictMessage(conflict));
@@ -120,7 +125,8 @@ async function getTeamleaderAccessToken(
     const { error } = await supabase
       .from("partners")
       .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(healthyConfig)) })
-      .eq("id", partnerId);
+      .eq("id", partnerId)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     if (error) throw error;
   }
@@ -132,14 +138,14 @@ async function insertDeliveryLog(
   supabase: ReturnType<typeof createClient>,
   payload: Record<string, unknown>,
 ) {
-  const { error } = await supabase.from("delivery_logs").insert(payload);
+  const { error } = await supabase.from("delivery_logs").insert(withAppNamespace(payload));
   if (!error) return;
 
   if ("response_body" in payload && typeof error.message === "string" && error.message.includes("response_body")) {
     const fallbackPayload = { ...payload };
     delete fallbackPayload.response_body;
 
-    const { error: fallbackError } = await supabase.from("delivery_logs").insert(fallbackPayload);
+    const { error: fallbackError } = await supabase.from("delivery_logs").insert(withAppNamespace(fallbackPayload));
     if (!fallbackError) {
       console.warn("delivery_logs.response_body ontbreekt; log bewaard zonder response preview");
       return;
@@ -201,6 +207,7 @@ Deno.serve(async (req) => {
       .from("distributions")
       .select("*, leads:lead_id (*), partners:partner_id (id, name, status)")
       .eq("id", distribution_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .single();
 
     if (distErr || !dist) {
@@ -324,7 +331,7 @@ Deno.serve(async (req) => {
       attemptedDelivery = true;
       try {
         const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
-        const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
+        const fromName = Deno.env.get("MAIL_FROM_NAME") || "VastgoedMatch OS";
         const preview = buildLeadEmailPreview({
           emailTemplateConfig: pp.email_template_config,
           fromEmail,
@@ -495,7 +502,8 @@ Deno.serve(async (req) => {
               : previousDeliveryStatus ?? "pending",
         delivered_at: success ? new Date().toISOString() : previousDeliveredAt,
       })
-      .eq("id", distribution_id);
+      .eq("id", distribution_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     return new Response(
       JSON.stringify({ success, distribution_id, channels: requestedChannels, channel_results: channelResults }),

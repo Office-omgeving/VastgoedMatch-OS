@@ -5,21 +5,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ArrowUpDown, BarChart3, Shuffle, Settings2 } from "lucide-react";
+import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
-const productLabels: Record<string, string> = {
-  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
-  gevelwerken: "Gevelwerken",
-  dakwerken: "Dakwerken",
-  ramen_en_deuren: "Ramen & Deuren",
-  vochtbestrijding: "Vochtbestrijding",
+const productLabels = {
   vastgoed: "Vastgoed",
-};
+} as const;
 
 const strategyOptions = [
   { value: "priority", label: "Prioriteit", icon: ArrowUpDown },
   { value: "round_robin", label: "Round-robin", icon: Shuffle },
   { value: "capacity_first", label: "Capaciteit-eerst", icon: BarChart3 },
 ] as const;
+
+type ProductKey = keyof typeof productLabels;
+type StrategyValue = (typeof strategyOptions)[number]["value"];
+type RoutingRuleRow = Database["public"]["Tables"]["routing_rules"]["Row"];
+type RoutingRuleInsert = Database["public"]["Tables"]["routing_rules"]["Insert"];
 
 export default function SectorStrategyCard() {
   const queryClient = useQueryClient();
@@ -30,32 +32,36 @@ export default function SectorStrategyCard() {
       const { data, error } = await supabase
         .from("routing_rules")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return (data ?? []) as RoutingRuleRow[];
     },
   });
 
   const upsertMutation = useMutation({
-    mutationFn: async ({ product, strategy }: { product: string; strategy: string }) => {
+    mutationFn: async ({ product, strategy }: { product: ProductKey; strategy: StrategyValue }) => {
       // Find existing sector-specific rule
       const existing = rules?.find((r) => r.product === product);
 
       if (existing) {
         const { error } = await supabase
           .from("routing_rules")
-          .update({ strategy } as any)
-          .eq("id", existing.id);
+          .update({ strategy })
+          .eq("id", existing.id)
+          .eq("app_namespace", APP_RECORD_NAMESPACE);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("routing_rules").insert({
+        const newRule: RoutingRuleInsert = withAppNamespace({
           name: `${productLabels[product]} - standaard`,
           product,
           strategy,
           max_distributions_per_lead: 3,
           cooldown_minutes: 0,
           is_active: true,
-        } as any);
+        });
+
+        const { error } = await supabase.from("routing_rules").insert(newRule);
         if (error) throw error;
       }
     },
@@ -67,9 +73,9 @@ export default function SectorStrategyCard() {
       toast({ title: "Fout", description: e.message, variant: "destructive" }),
   });
 
-  const getStrategy = (product: string) => {
+  const getStrategy = (product: ProductKey): StrategyValue => {
     const rule = rules?.find((r) => r.product === product);
-    return (rule as any)?.strategy ?? "priority";
+    return (rule?.strategy as StrategyValue | undefined) ?? "priority";
   };
 
   if (isLoading) {
@@ -86,16 +92,17 @@ export default function SectorStrategyCard() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Settings2 className="h-4 w-4" /> Toewijzingsstrategie per Sector
+          <Settings2 className="h-4 w-4" /> Toewijzingsstrategie
         </CardTitle>
         <CardDescription>
-          Stel per sector in welke strategie gebruikt wordt om leads te verdelen over partners.
+          Stel in welke strategie gebruikt wordt om vastgoedleads te verdelen over partners.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:max-w-md">
           {Object.entries(productLabels).map(([product, label]) => {
-            const current = getStrategy(product);
+            const productKey = product as ProductKey;
+            const current = getStrategy(productKey);
             const info = strategyOptions.find((s) => s.value === current) ?? strategyOptions[0];
             const Icon = info.icon;
 
@@ -114,7 +121,7 @@ export default function SectorStrategyCard() {
                 <Select
                   value={current}
                   onValueChange={(v) =>
-                    upsertMutation.mutate({ product, strategy: v })
+                    upsertMutation.mutate({ product: productKey, strategy: v as StrategyValue })
                   }
                 >
                   <SelectTrigger className="h-9">

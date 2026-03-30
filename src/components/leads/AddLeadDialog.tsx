@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Plus, AlertTriangle } from "lucide-react";
 import { Constants } from "@/integrations/supabase/types";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 type ProductType = Database["public"]["Enums"]["product_type"];
 
@@ -36,6 +37,7 @@ function normalizePhone(phone: string): string {
 
 const formSchema = z.object({
   name: z.string().trim().min(1, "Naam is verplicht").max(200),
+  streetAddress: z.string().trim().max(255).optional().or(z.literal("")),
   email: z.string().trim().max(255).optional().or(z.literal("")).superRefine((val, ctx) => {
     if (val) {
       const err = validateEmail(val);
@@ -66,7 +68,7 @@ export function AddLeadDialog() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      name: "", email: "", phone: "", postcode: "",
+      name: "", streetAddress: "", email: "", phone: "", postcode: "",
       product: "thuisbatterijen_zonnepanelen",
       campaign_source: "", max_distributions: 3,
     },
@@ -86,6 +88,7 @@ export function AddLeadDialog() {
         const { data } = await supabase
           .from("leads")
           .select("id, name, created_at")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("email", email.toLowerCase())
           .eq("postcode", postcode)
           .limit(1);
@@ -97,6 +100,7 @@ export function AddLeadDialog() {
         const { data } = await supabase
           .from("leads")
           .select("id, name, phone, created_at")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("postcode", postcode)
           .not("phone", "is", null);
 
@@ -112,6 +116,7 @@ export function AddLeadDialog() {
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
+      const streetAddress = values.streetAddress.trim();
       const payload: Database["public"]["Tables"]["leads"]["Insert"] = {
         name: values.name,
         email: values.email || null,
@@ -119,6 +124,7 @@ export function AddLeadDialog() {
         postcode: values.postcode,
         product: values.product as ProductType,
         campaign_source: values.campaign_source || null,
+        housing_data: streetAddress ? { straatnaam_en_nummer: streetAddress } : null,
         max_distributions: values.max_distributions,
         consent_given: true,
         consent_source: "manual_entry",
@@ -126,7 +132,7 @@ export function AddLeadDialog() {
         consent_at: new Date().toISOString(),
         legal_basis: "explicit_consent",
       };
-      const { error } = await supabase.from("leads").insert(payload);
+      const { error } = await supabase.from("leads").insert(withAppNamespace(payload));
       if (error) throw error;
     },
     onSuccess: () => {
@@ -162,6 +168,13 @@ export function AddLeadDialog() {
               <FormItem>
                 <FormLabel>Naam *</FormLabel>
                 <FormControl><Input placeholder="Jan Jansen" {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="streetAddress" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Adres</FormLabel>
+                <FormControl><Input placeholder="Kerkstraat 12" {...field} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />

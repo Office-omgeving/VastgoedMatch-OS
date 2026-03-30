@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePartnerRole } from "@/hooks/usePartnerRole";
 import { toast } from "@/hooks/use-toast";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 const MISSING_TEST_MODE_COLUMNS = [
   "test_mode_enabled",
@@ -26,6 +27,7 @@ export function usePortalTestMode() {
       const { data, error } = await supabase
         .from("credit_settings")
         .select("id, test_mode_enabled, test_mode_enabled_at, test_mode_enabled_by")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .limit(1)
         .maybeSingle();
 
@@ -35,7 +37,7 @@ export function usePortalTestMode() {
 
       const { data: inserted, error: insertError } = await supabase
         .from("credit_settings")
-        .insert({
+        .insert(withAppNamespace({
           cross_partner_enabled: true,
           cross_partner_min_accept_ratio: 0.5,
           max_credit_enforcement: true,
@@ -43,7 +45,7 @@ export function usePortalTestMode() {
           test_mode_enabled_at: null,
           test_mode_enabled_by: null,
           updated_by: user?.id ?? null,
-        })
+        }))
         .select("id, test_mode_enabled, test_mode_enabled_at, test_mode_enabled_by")
         .single();
 
@@ -72,7 +74,8 @@ export function usePortalTestMode() {
       const { error } = await supabase
         .from("credit_settings")
         .update(updates)
-        .eq("id", settings.id);
+        .eq("id", settings.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw error;
     },

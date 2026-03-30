@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -100,6 +101,7 @@ async function getPrimaryIntegration(serviceClient: ReturnType<typeof createServ
   const { data, error } = await serviceClient
     .from("meta_ad_integrations")
     .select("id, ad_account_id, access_token, is_active")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -112,6 +114,7 @@ async function getMappedSources(serviceClient: ReturnType<typeof createServiceCl
   const { data, error } = await serviceClient
     .from("lead_sources")
     .select("id, name, default_product, extra_config")
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .not("default_product", "is", null)
     .order("created_at", { ascending: true });
 
@@ -271,7 +274,7 @@ Deno.serve(async (req) => {
           return null;
         }
 
-          return {
+        return withAppNamespace({
           meta_integration_id: resolvedIntegration.id,
           lead_source_id: mapping.leadSourceId,
           campaign_id: campaignId,
@@ -281,7 +284,7 @@ Deno.serve(async (req) => {
           spend_cents: Math.round(spend * 100),
           currency: typeof row.account_currency === "string" ? row.account_currency : null,
           synced_at: new Date().toISOString(),
-        };
+        });
       })
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
@@ -290,6 +293,7 @@ Deno.serve(async (req) => {
     const deleteQuery = serviceClient
       .from("meta_campaign_spend")
       .delete()
+      .eq("app_namespace", APP_RECORD_NAMESPACE)
       .eq("meta_integration_id", resolvedIntegration.id)
       .gte("spend_date", startDate)
       .lte("spend_date", endDate);
@@ -322,7 +326,8 @@ Deno.serve(async (req) => {
         last_sync_status: "success",
         last_sync_error: null,
       })
-      .eq("id", resolvedIntegration.id);
+      .eq("id", resolvedIntegration.id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     return jsonResponse({
       success: true,
@@ -343,7 +348,8 @@ Deno.serve(async (req) => {
           last_sync_status: "failed",
           last_sync_error: message,
         })
-        .eq("id", integration.id);
+        .eq("id", integration.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
     }
 
     console.error("sync-meta-ad-spend error:", error);

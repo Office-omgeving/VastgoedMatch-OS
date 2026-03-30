@@ -10,6 +10,7 @@ import LeadSourceROI from "@/components/dashboard/LeadSourceROI";
 import { ActivePartnersDialog } from "@/components/dashboard/ActivePartnersDialog";
 import { startOfDay, startOfWeek, startOfMonth, startOfQuarter, startOfYear, endOfDay, endOfMonth, subDays, subMonths, subWeeks, subQuarters, subYears } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -68,11 +69,11 @@ export default function Dashboard() {
     queryKey: ["dashboard-stats", dateRange],
     queryFn: async () => {
       const [leadsToday, partnersActive, distToday, revenuePeriod, revenuePrev] = await Promise.all([
-        supabase.from("leads").select("id", { count: "exact", head: true }).gte("created_at", today.toISOString()),
-        supabase.from("partners").select("id", { count: "exact", head: true }).eq("status", "active"),
-        supabase.from("distributions").select("id", { count: "exact", head: true }).gte("created_at", today.toISOString()),
-        supabase.from("distributions").select("price_cents").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
-        supabase.from("distributions").select("price_cents").gte("created_at", prevStart.toISOString()).lte("created_at", prevEnd.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("leads").select("id", { count: "exact", head: true }).eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", today.toISOString()),
+        supabase.from("partners").select("id", { count: "exact", head: true }).eq("app_namespace", APP_RECORD_NAMESPACE).eq("status", "active"),
+        supabase.from("distributions").select("id", { count: "exact", head: true }).eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", today.toISOString()),
+        supabase.from("distributions").select("price_cents").eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("distributions").select("price_cents").eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", prevStart.toISOString()).lte("created_at", prevEnd.toISOString()).eq("delivery_status", "delivered"),
       ]);
       const revenue = revenuePeriod.data?.reduce((sum, d) => sum + d.price_cents, 0) ?? 0;
       const prevRevenue = revenuePrev.data?.reduce((sum, d) => sum + d.price_cents, 0) ?? 0;
@@ -91,9 +92,9 @@ export default function Dashboard() {
     queryKey: ["dashboard-product-stats", dateRange],
     queryFn: async () => {
       const [leadsRes, distRes, creditsRes] = await Promise.all([
-        supabase.from("leads").select("product").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()),
-        supabase.from("distributions").select("id, price_cents, leads:lead_id (product)").gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
-        supabase.from("credit_requests").select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (product))").eq("status", "approved"),
+        supabase.from("leads").select("product").eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", start.toISOString()).lte("created_at", end.toISOString()),
+        supabase.from("distributions").select("id, price_cents, leads:lead_id (product)").eq("app_namespace", APP_RECORD_NAMESPACE).gte("created_at", start.toISOString()).lte("created_at", end.toISOString()).eq("delivery_status", "delivered"),
+        supabase.from("credit_requests").select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (product))").eq("app_namespace", APP_RECORD_NAMESPACE).eq("status", "approved"),
       ]);
 
       const leadsPerProduct = new Map<string, number>();
@@ -147,6 +148,7 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from("distributions")
         .select("partner_id, price_cents, partners:partner_id (name)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("created_at", start.toISOString())
         .eq("delivery_status", "delivered");
       if (error) throw error;
@@ -165,7 +167,7 @@ export default function Dashboard() {
   const { data: unsoldStats } = useQuery({
     queryKey: ["dashboard-unsold-stats"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("leads").select("status, product").in("status", ["new", "rejected", "duplicate", "blacklisted"]);
+      const { data, error } = await supabase.from("leads").select("status, product").eq("app_namespace", APP_RECORD_NAMESPACE).in("status", ["new", "rejected", "duplicate", "blacklisted"]);
       if (error) throw error;
       const byStatus = new Map<string, number>();
       const byProduct = new Map<string, number>();
@@ -184,7 +186,7 @@ export default function Dashboard() {
   const { data: recentLeads } = useQuery({
     queryKey: ["dashboard-recent-leads"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("leads").select("id, name, postcode, product, status, created_at").order("created_at", { ascending: false }).limit(5);
+      const { data, error } = await supabase.from("leads").select("id, name, postcode, product, status, created_at").eq("app_namespace", APP_RECORD_NAMESPACE).order("created_at", { ascending: false }).limit(5);
       if (error) throw error;
       return data;
     },

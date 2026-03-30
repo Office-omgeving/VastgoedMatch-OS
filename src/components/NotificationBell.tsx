@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDistanceToNow } from "date-fns";
 import { nl } from "date-fns/locale";
+import { APP_RECORD_NAMESPACE, getNamespacedRealtimeChannelName } from "@/lib/supabase-namespace";
 
 interface Notification {
   id: string;
@@ -32,6 +33,7 @@ export function NotificationBell() {
       const { data, error } = await supabase
         .from("notifications")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false })
         .limit(20);
       if (error) throw error;
@@ -44,7 +46,7 @@ export function NotificationBell() {
   useEffect(() => {
     if (!user) return;
     const channel = supabase
-      .channel("notifications-realtime")
+      .channel(getNamespacedRealtimeChannelName("notifications"))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
@@ -56,7 +58,7 @@ export function NotificationBell() {
 
   const markRead = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
@@ -64,7 +66,7 @@ export function NotificationBell() {
 
   const markAllRead = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("is_read", false);
+      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("app_namespace", APP_RECORD_NAMESPACE).eq("is_read", false);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),

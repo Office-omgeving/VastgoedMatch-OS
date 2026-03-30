@@ -4,6 +4,7 @@ import { BarChart3, Loader2, MapPinned, Search, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 import {
   buildProvinceCoverageRows,
   getCoverageCountsForPostcode,
@@ -47,6 +48,7 @@ export default function Coverage() {
       const { data, error } = await supabase
         .from("partners")
         .select("id, name, status, partner_products(product)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("status", "active")
         .order("name", { ascending: true });
 

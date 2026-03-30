@@ -17,6 +17,7 @@ import {
   serializeTeamleaderConfig,
 } from "../_shared/teamleader.ts";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -54,7 +55,8 @@ async function updatePartnerConnectionConfig(
   const { error } = await supabase
     .from("partners")
     .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
-    .eq("id", partnerId);
+    .eq("id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 
   if (error) throw error;
 }
@@ -118,7 +120,7 @@ async function getActiveOnboardingLink(
 ) {
   const { data, error } = await supabase
     .from("partner_onboarding_links")
-    .select("id, partner_id, expires_at, revoked_at, partners(id, name, teamleader_connection_config)")
+    .select("id, partner_id, expires_at, revoked_at, partners(id, name, app_namespace, teamleader_connection_config)")
     .eq("token", token)
     .maybeSingle();
 
@@ -128,6 +130,9 @@ async function getActiveOnboardingLink(
   }
   if (data.revoked_at) {
     throw new Error("Deze onboardinglink is niet meer geldig");
+  }
+  if ((data.partners as { app_namespace?: string } | null)?.app_namespace !== APP_RECORD_NAMESPACE) {
+    throw new Error("Deze onboardinglink hoort niet bij VastgoedMatch OS");
   }
 
   return data;
@@ -239,7 +244,8 @@ Deno.serve(async (req) => {
       const { error } = await supabase
         .from("partners")
         .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(nextConfig)) })
-        .eq("id", partner.id);
+        .eq("id", partner.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw error;
 
@@ -275,7 +281,8 @@ Deno.serve(async (req) => {
       const { error } = await supabase
         .from("partners")
         .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(nextConfig)) })
-        .eq("id", partner.id);
+        .eq("id", partner.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE);
 
       if (error) throw error;
 

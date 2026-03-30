@@ -11,6 +11,8 @@ import {
   Workflow,
   Map,
   MapPinned,
+  Search,
+  Eye,
   Receipt,
   ReceiptText,
   BadgeEuro,
@@ -61,6 +63,7 @@ const navItems = [
   { title: "Leads", icon: FileInput, hoverIcon: FolderInput, path: "/leads" },
   { title: "Distributie", icon: Route, hoverIcon: Workflow, path: "/distributions" },
   { title: "Dekking", icon: Map, hoverIcon: MapPinned, path: "/coverage" },
+  { title: "Screening", icon: Search, hoverIcon: Eye, path: "/screening" },
   { title: "Facturatie", icon: Receipt, hoverIcon: ReceiptText, path: "/invoices" },
   { title: "Crediteringen", icon: CreditCard, hoverIcon: BadgeEuro, path: "/credits" },
   { title: "Activiteit", icon: Activity, hoverIcon: SquareActivity, path: "/activity" },
@@ -79,8 +82,8 @@ export function AppSidebar() {
         <div className="flex items-center gap-3">
           <BrandLogo className="h-9 w-9" />
           <div className="flex flex-col">
-            <span className="text-sm font-semibold text-sidebar-foreground">TestAannemer</span>
-            <span className="text-xs text-sidebar-foreground/60">Portaal</span>
+            <span className="text-sm font-semibold text-sidebar-foreground">VastgoedMatch</span>
+            <span className="text-xs text-sidebar-foreground/60">OS</span>
           </div>
         </div>
       </SidebarHeader>

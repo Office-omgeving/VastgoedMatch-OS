@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { reportAppError } from "../_shared/error-monitoring.ts";
 import { parseTeamleaderConfig, resolveTeamleaderConnectionConfig } from "../_shared/teamleader.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -119,6 +120,7 @@ async function getPartner(
     .from("partners")
     .select("id, name, user_id, teamleader_connection_config")
     .eq("id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .single();
 
   if (partnerError || !partner) {

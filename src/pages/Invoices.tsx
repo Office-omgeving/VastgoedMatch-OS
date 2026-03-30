@@ -14,6 +14,7 @@ import { Download, Receipt, FileText, Eye, CreditCard, AlertTriangle, CalendarIc
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { nl } from "date-fns/locale";
 import { isDistributionBillingMigrationMissing } from "@/lib/distribution-billing";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 import { cn } from "@/lib/utils";
 
 const productLabels: Record<string, string> = {
@@ -103,6 +104,7 @@ export default function Invoices() {
         supabase
           .from("distributions")
           .select(distributionSelectWithBilling)
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .gte("created_at", startDate.toISOString())
           .lte("created_at", endDate.toISOString())
           .eq("delivery_status", "delivered"),
@@ -119,6 +121,7 @@ export default function Invoices() {
         const fallbackResult = await supabase
           .from("distributions")
           .select(distributionSelectFallback)
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .gte("created_at", startDate.toISOString())
           .lte("created_at", endDate.toISOString())
           .eq("delivery_status", "delivered");
@@ -146,6 +149,7 @@ export default function Invoices() {
         const { data: creditData } = await supabase
           .from("credit_requests")
           .select("distribution_id, reason, status")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .in("distribution_id", distIds)
           .eq("status", "approved");
         credits = creditData ?? [];

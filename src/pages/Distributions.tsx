@@ -20,6 +20,7 @@ import { EmailLogPreview } from "@/components/delivery/EmailLogPreview";
 import { TeamleaderLogPreview } from "@/components/delivery/TeamleaderLogPreview";
 import { DeliveryLogSummary } from "@/components/delivery/DeliveryLogSummary";
 import { usePortalTestMode } from "@/hooks/usePortalTestMode";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type DeliveryStatus = Database["public"]["Enums"]["delivery_status"];
 
@@ -44,6 +45,7 @@ export default function Distributions() {
       let query = supabase
         .from("distributions")
         .select(`*, leads:lead_id (name, postcode, product, email), partners:partner_id (name)`, { count: "exact" })
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (statusFilter !== "all") query = query.eq("delivery_status", statusFilter as any);
@@ -68,9 +70,13 @@ export default function Distributions() {
   const { data: deliveryLogs } = useQuery({
     queryKey: ["delivery-logs"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("delivery_logs").select("*").order("created_at", { ascending: false });
+      const { data, error } = await supabase
+        .from("delivery_logs")
+        .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
+        .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return data ?? [];
     },
   });
 
@@ -118,7 +124,7 @@ export default function Distributions() {
   });
 
   const handleExport = async () => {
-    let query = supabase.from("distributions").select(`*, leads:lead_id (name, postcode, product), partners:partner_id (name)`).order("created_at", { ascending: false });
+    let query = supabase.from("distributions").select(`*, leads:lead_id (name, postcode, product), partners:partner_id (name)`).eq("app_namespace", APP_RECORD_NAMESPACE).order("created_at", { ascending: false });
     if (statusFilter !== "all") query = query.eq("delivery_status", statusFilter as any);
     const { data } = await query;
     if (data?.length) {

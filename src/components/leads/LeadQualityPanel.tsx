@@ -7,6 +7,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { getLeadQualityScoreAccent, getLeadQualityStatusMeta, formatLeadQualityLineStatus, formatLeadQualityLineType, formatLeadQualityResult } from "@/lib/lead-quality";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,7 @@ export function LeadQualityPanel({ lead }: LeadQualityPanelProps) {
         .from("lead_quality_checks")
         .select("*")
         .eq("lead_id", lead.id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
 
       if (error) throw error;

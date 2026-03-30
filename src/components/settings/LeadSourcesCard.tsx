@@ -18,17 +18,20 @@ import { getMetaCampaignId, isRecord, setMetaCampaignId } from "@/lib/meta-costs
 import { ChevronDown, Copy, KeyRound, Link2, Loader2, Pencil, Plus, RefreshCcw, Settings2, TestTube2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { nl } from "date-fns/locale";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 type LeadSource = Database["public"]["Tables"]["lead_sources"]["Row"];
 type LeadSourceInsert = Database["public"]["Tables"]["lead_sources"]["Insert"];
 type ProductType = Database["public"]["Enums"]["product_type"];
 
+const vastgoedProduct: ProductType = "vastgoed";
+
 const productLabels: Record<ProductType, string> = {
-  thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
-  gevelwerken: "Gevelwerken",
-  dakwerken: "Dakwerken",
-  ramen_en_deuren: "Ramen en Deuren",
-  vochtbestrijding: "Vochtbestrijding",
+  thuisbatterijen_zonnepanelen: "Niet ondersteund",
+  gevelwerken: "Niet ondersteund",
+  dakwerken: "Niet ondersteund",
+  ramen_en_deuren: "Niet ondersteund",
+  vochtbestrijding: "Niet ondersteund",
   vastgoed: "Vastgoed",
 };
 
@@ -56,7 +59,7 @@ type LeadSourcePreviewResponse = {
 
 const defaultFormState: SourceFormState = {
   name: "",
-  default_product: "",
+  default_product: vastgoedProduct,
   lead_cost_eur: "",
   meta_campaign_id: "",
 };
@@ -77,7 +80,7 @@ function generateSecret(prefix: string) {
 function sourceToForm(source: LeadSource): SourceFormState {
   return {
     name: source.name,
-    default_product: source.default_product ?? "",
+    default_product: vastgoedProduct,
     lead_cost_eur: (source.lead_cost_cents / 100).toFixed(2).replace(".", ","),
     meta_campaign_id: getMetaCampaignId(source.extra_config) ?? "",
   };
@@ -106,14 +109,14 @@ function getExamplePayload(source: LeadSource) {
     email: "jan@example.be",
     phone: "0470123456",
     postcode: "2000",
-    product: source.default_product ?? "thuisbatterijen_zonnepanelen",
+    product: source.default_product ?? vastgoedProduct,
     campaign_source: source.default_campaign_source ?? source.name,
     consent_given: true,
     housing_data: {
       straatnaam_en_nummer: "Voorbeeldstraat 12",
       city: "Antwerpen",
-      "Wat is je huidige verbruik": "3500 kWh",
-      "Op Welke Termijn Zou Je Een Thuisbatterij Laten Installeren": "Binnen 3 maanden",
+      type_pand: "Appartement",
+      vraagprijs: "425000",
     },
     utm_campaign: "voorjaar-actie",
     campaign_id: "cmp_123",
@@ -152,6 +155,7 @@ export default function LeadSourcesCard() {
       const { data, error } = await supabase
         .from("lead_sources")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -162,8 +166,8 @@ export default function LeadSourcesCard() {
     queryKey: ["lead-source-stats"],
     queryFn: async () => {
       const [leadsRes, logsRes] = await Promise.all([
-        supabase.from("leads").select("lead_source_id, created_at"),
-        supabase.from("lead_source_forward_logs").select("lead_source_id, status, created_at"),
+        supabase.from("leads").select("lead_source_id, created_at").eq("app_namespace", APP_RECORD_NAMESPACE),
+        supabase.from("lead_source_forward_logs").select("lead_source_id, status, created_at").eq("app_namespace", APP_RECORD_NAMESPACE),
       ]);
       if (leadsRes.error) throw leadsRes.error;
       if (logsRes.error) throw logsRes.error;
@@ -233,12 +237,12 @@ export default function LeadSourcesCard() {
       }
 
       if (editingSource) {
-        const { error } = await supabase.from("lead_sources").update(payload).eq("id", editingSource.id);
+        const { error } = await supabase.from("lead_sources").update(payload).eq("id", editingSource.id).eq("app_namespace", APP_RECORD_NAMESPACE);
         if (error) throw error;
       } else {
         payload.ingest_key = generateSecret("src");
         payload.api_key = generateSecret("gfl");
-        const { error } = await supabase.from("lead_sources").insert(payload);
+        const { error } = await supabase.from("lead_sources").insert(withAppNamespace(payload));
         if (error) throw error;
       }
     },
@@ -255,7 +259,7 @@ export default function LeadSourcesCard() {
   const rotateKeyMutation = useMutation({
     mutationFn: async ({ sourceId, field }: { sourceId: string; field: "ingest_key" | "api_key" }) => {
       const value = generateSecret(field === "ingest_key" ? "src" : "gfl");
-      const { error } = await supabase.from("lead_sources").update({ [field]: value }).eq("id", sourceId);
+      const { error } = await supabase.from("lead_sources").update({ [field]: value }).eq("id", sourceId).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: (_, variables) => {
@@ -269,7 +273,7 @@ export default function LeadSourcesCard() {
 
   const toggleSourceMutation = useMutation({
     mutationFn: async ({ sourceId, is_active }: { sourceId: string; is_active: boolean }) => {
-      const { error } = await supabase.from("lead_sources").update({ is_active }).eq("id", sourceId);
+      const { error } = await supabase.from("lead_sources").update({ is_active }).eq("id", sourceId).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: (_, variables) => {
@@ -676,7 +680,7 @@ export default function LeadSourcesCard() {
                         <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
                           Alle leads die via deze webhook binnenkomen, worden automatisch aangemaakt als{" "}
                           <span className="font-medium text-foreground">
-                            {source.default_product ? productLabels[source.default_product] : "het gekozen product"}
+                            {source.default_product ? productLabels[source.default_product] : productLabels[vastgoedProduct]}
                           </span>.
                         </div>
                       </CollapsibleContent>
@@ -702,17 +706,14 @@ export default function LeadSourcesCard() {
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <Label>Naam</Label>
-                <Input value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="Meta - Thuisbatterij" />
+                <Input value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="Meta - Vastgoed" />
               </div>
               <div className="space-y-2">
                 <Label>Product</Label>
-                <Select value={form.default_product || "none"} onValueChange={(value) => updateForm("default_product", value === "none" ? "" : value)}>
-                  <SelectTrigger><SelectValue placeholder="Kies product" /></SelectTrigger>
+                <Select value={form.default_product || vastgoedProduct} onValueChange={(value) => updateForm("default_product", value)}>
+                  <SelectTrigger><SelectValue placeholder={productLabels[vastgoedProduct]} /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Selecteer product</SelectItem>
-                    {Object.entries(productLabels).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>{label}</SelectItem>
-                    ))}
+                    <SelectItem value={vastgoedProduct}>{productLabels[vastgoedProduct]}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -740,7 +741,7 @@ export default function LeadSourcesCard() {
             </div>
 
             <div className="rounded-lg border bg-muted/20 p-4 text-sm text-muted-foreground">
-              Na opslaan genereren we automatisch een unieke webhook voor deze bron. Alle leads die via die webhook binnenkomen, worden automatisch opgeslagen als het gekozen product.
+              Na opslaan genereren we automatisch een unieke webhook voor deze bron. Alle leads die via die webhook binnenkomen, worden automatisch opgeslagen als vastgoed.
             </div>
 
             <div className="flex justify-end gap-2">

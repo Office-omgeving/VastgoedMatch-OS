@@ -9,6 +9,7 @@ import { Upload, AlertTriangle } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
 import { validateLead } from "@/lib/lead-validation";
+import { withAppNamespace } from "@/lib/supabase-namespace";
 
 type ProductType = Database["public"]["Enums"]["product_type"];
 
@@ -91,7 +92,7 @@ export function CsvImportDialog() {
       // Insert valid leads as 'new'
       if (validRows.length > 0) {
         const { error } = await supabase.from("leads").insert(
-          validRows.map((r) => ({ ...r.lead, status: "new" as const }))
+          validRows.map((r) => withAppNamespace({ ...r.lead, status: "new" as const }))
         );
         if (error) throw error;
         importedCount = validRows.length;
@@ -100,7 +101,7 @@ export function CsvImportDialog() {
       // Insert invalid leads as 'rejected' with validation errors in housing_data
       if (invalidRows.length > 0) {
         const { error } = await supabase.from("leads").insert(
-          invalidRows.map((r) => ({
+          invalidRows.map((r) => withAppNamespace({
             ...r.lead,
             rejection_reason: `CSV validatiefout: ${r.errors.join("; ")}`,
             status: "rejected" as const,

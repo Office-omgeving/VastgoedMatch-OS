@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -131,7 +132,7 @@ async function sendErrorEmail(payload: JsonRecord) {
   const resendKey = Deno.env.get("RESEND_API_KEY");
   const recipient = Deno.env.get("APP_ERROR_ALERT_EMAIL") || "thibo@red-pepper.be";
   const fromEmail = Deno.env.get("MAIL_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
-  const fromName = Deno.env.get("MAIL_FROM_NAME") || "TestAannemer";
+  const fromName = Deno.env.get("MAIL_FROM_NAME") || "VastgoedMatch OS";
 
   if (!resendKey || !recipient) return;
 
@@ -175,12 +176,12 @@ export async function reportAppError(
   });
 
   try {
-    const { error } = await supabase.from("activity_logs").insert({
+    const { error } = await supabase.from("activity_logs").insert(withAppNamespace({
       action: "ERROR",
       entity_type: "system_errors",
       entity_id: null,
       details: payload,
-    });
+    }));
 
     if (error) {
       console.error("Failed to persist app error log:", error);

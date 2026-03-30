@@ -12,6 +12,7 @@ import {
   replacePartnerContacts,
 } from "./partnerContactUtils";
 import type { PartnerFormValues } from "./partnerFormSchema";
+import { withAppNamespace } from "@/lib/supabase-namespace";
 
 export function AddPartnerDialog() {
   const [open, setOpen] = useState(false);
@@ -20,13 +21,13 @@ export function AddPartnerDialog() {
   const mutation = useMutation({
     mutationFn: async (values: PartnerFormValues) => {
       const primaryContact = getPrimaryPartnerContact(values.contacts);
-      const { data, error } = await supabase.from("partners").insert({
+      const { data, error } = await supabase.from("partners").insert(withAppNamespace({
         name: values.name,
         contact_name: primaryContact?.name || null,
         contact_email: primaryContact?.email || null,
         contact_phone: primaryContact?.phone || null,
         notes: values.notes || null,
-      }).select("id").single();
+      })).select("id").single();
       if (error) throw error;
 
       await replacePartnerContacts(data.id, values.contacts);

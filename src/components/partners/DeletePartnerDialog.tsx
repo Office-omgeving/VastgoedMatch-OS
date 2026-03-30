@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 interface DeletePartnerDialogProps {
   partnerId: string;
@@ -33,7 +34,7 @@ export function DeletePartnerDialog({ partnerId, partnerName, redirectAfter }: D
       // Delete related records first
       await supabase.from("partner_regions").delete().eq("partner_id", partnerId);
       await supabase.from("partner_products").delete().eq("partner_id", partnerId);
-      const { error } = await supabase.from("partners").delete().eq("id", partnerId);
+      const { error } = await supabase.from("partners").delete().eq("id", partnerId).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {

@@ -18,6 +18,7 @@ import { nl } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import MetaCostConnectionCard from "@/components/invoices/MetaCostConnectionCard";
 import type { Database } from "@/integrations/supabase/types";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 const productLabels: Record<string, string> = {
   thuisbatterijen_zonnepanelen: "Thuisbatterijen & Zonnepanelen",
@@ -72,6 +73,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
       const { data, error } = await supabase
         .from("ad_spend")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("platform", "meta")
         .lte("period_start", format(endDate, "yyyy-MM-dd"))
         .gte("period_end", format(startDate, "yyyy-MM-dd"))
@@ -87,6 +89,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
       const { data, error } = await supabase
         .from("meta_campaign_spend")
         .select("campaign_id, campaign_name, lead_source_id, product, spend_cents, spend_date, lead_sources:lead_source_id (name)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("spend_date", format(startDate, "yyyy-MM-dd"))
         .lte("spend_date", format(endDate, "yyyy-MM-dd"))
         .order("spend_date", { ascending: false });
@@ -103,6 +106,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
       const { data: distWithIds, error } = await supabase
         .from("distributions")
         .select("id, price_cents, leads:lead_id (product)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("created_at", startDate.toISOString())
         .lte("created_at", endDate.toISOString())
         .eq("delivery_status", "delivered");
@@ -115,6 +119,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
         const { data: credits } = await supabase
           .from("credit_requests")
           .select("distribution_id")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .in("distribution_id", ids)
           .eq("status", "approved");
         creditedDistIds = new Set((credits ?? []).map((c) => c.distribution_id));
@@ -138,7 +143,7 @@ export default function MetaAdSpend({ startDate, endDate }: Props) {
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("ad_spend").delete().eq("id", id);
+      const { error } = await supabase.from("ad_spend").delete().eq("id", id).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -535,15 +540,15 @@ function AddCostDialog({
       const cents = Math.round(parseFloat(amount || "0") * 100);
       if (cents <= 0) throw new Error("Bedrag moet groter zijn dan 0");
       const { error } = await supabase.from("ad_spend").upsert(
-        {
+        withAppNamespace({
           platform: "meta",
           product,
           period_start: format(entryStart, "yyyy-MM-dd"),
           period_end: format(entryEnd, "yyyy-MM-dd"),
           spend_cents: cents,
           notes: notes || null,
-        },
-        { onConflict: "platform,product,period_start,period_end" }
+        }),
+        { onConflict: "app_namespace,platform,product,period_start,period_end" }
       );
       if (error) throw error;
     },

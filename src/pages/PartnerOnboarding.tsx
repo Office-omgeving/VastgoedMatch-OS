@@ -400,8 +400,8 @@ export default function PartnerOnboarding() {
                       </a>
                       .
                     </li>
-                    <li>Geef je integratie een herkenbare naam, bijvoorbeeld <span className="font-medium text-foreground">TestAannemer</span>.</li>
-                    <li>Vul onder <span className="font-medium text-foreground">Marketplace</span> bij <span className="font-medium text-foreground">Short description</span> en <span className="font-medium text-foreground">Long description</span> gewoon iets eenvoudigs in, bijvoorbeeld <span className="font-medium text-foreground">TestAannemer</span>.</li>
+                    <li>Geef je integratie een herkenbare naam, bijvoorbeeld <span className="font-medium text-foreground">VastgoedMatch OS</span>.</li>
+                    <li>Vul onder <span className="font-medium text-foreground">Marketplace</span> bij <span className="font-medium text-foreground">Short description</span> en <span className="font-medium text-foreground">Long description</span> gewoon iets eenvoudigs in, bijvoorbeeld <span className="font-medium text-foreground">VastgoedMatch OS</span>.</li>
                     <li>Gebruik exact onderstaande Redirect URI bij <span className="font-medium text-foreground">Valid Redirect URIs</span>.</li>
                     <li>Zet minimaal deze OAuth scopes aan: <span className="font-medium text-foreground">{detailsQuery.data.teamleader_setup.recommended_scopes.join(", ")}</span>.</li>
                     <li>Kopieer in Teamleader je <span className="font-medium text-foreground">Client ID</span> en <span className="font-medium text-foreground">Client Secret</span>.</li>
@@ -411,9 +411,9 @@ export default function PartnerOnboarding() {
                   </ol>
                 </div>
 
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+                <div className="rounded-lg border border-primary/20 bg-primary/10 p-4 text-sm text-primary">
                   <p className="font-medium">Veiligheid van de koppeling</p>
-                  <p className="mt-2 text-emerald-900">
+                  <p className="mt-2 text-primary/90">
                     We vragen alleen de OAuth scopes <span className="font-medium">Contacts</span> en <span className="font-medium">Deals</span>.
                     Daarmee kunnen we enkel nieuwe contacten en deals aanmaken in Teamleader. We kunnen geen bestaande gegevens bekijken,
                     aanpassen of verwijderen.

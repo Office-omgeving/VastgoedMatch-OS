@@ -21,6 +21,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { format } from "date-fns";
 import { nl } from "date-fns/locale";
 import { BrandLogo } from "@/components/BrandLogo";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 type PartnerProductRow = Tables<"partner_products"> & {
   partners?: Pick<Tables<"partners">, "contact_email" | "id" | "name" | "teamleader_connection_config" | "user_id"> | null;
@@ -68,6 +69,7 @@ export default function PartnerPortal() {
         .from("partners")
         .select("name, contact_email, user_id, teamleader_connection_config")
         .eq("id", partnerId!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .single();
       if (error) throw error;
       return data;
@@ -82,6 +84,7 @@ export default function PartnerPortal() {
         .from("distributions")
         .select("*, leads(name, email, phone, postcode, product, created_at)")
         .eq("partner_id", partnerId!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -96,6 +99,7 @@ export default function PartnerPortal() {
         .from("credit_requests")
         .select("*")
         .eq("partner_id", partnerId!)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -373,6 +377,7 @@ function PartnerInvoicesTab({ partnerId }: { partnerId: string }) {
         .from("invoices")
         .select("*")
         .eq("partner_id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("period_end", { ascending: false });
       if (error) throw error;
       return data;
@@ -388,6 +393,7 @@ function PartnerInvoicesTab({ partnerId }: { partnerId: string }) {
         .from("distributions")
         .select("*, leads(name, postcode, product, created_at)")
         .eq("partner_id", partnerId)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .gte("created_at", invoice.period_start)
         .lte("created_at", invoice.period_end + "T23:59:59")
         .eq("delivery_status", "delivered")
@@ -570,12 +576,12 @@ function CreditRequestDialog({ distributionId, partnerId }: { distributionId: st
   const mutation = useMutation({
     mutationFn: async () => {
       if (!reason) throw new Error("Selecteer een reden");
-      const { error } = await supabase.from("credit_requests").insert({
+      const { error } = await supabase.from("credit_requests").insert(withAppNamespace({
         distribution_id: distributionId,
         partner_id: partnerId,
         reason: reason as any,
         notes: notes || null,
-      });
+      }));
       if (error) throw error;
     },
     onSuccess: () => {

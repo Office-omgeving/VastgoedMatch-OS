@@ -23,6 +23,7 @@ import {
   withTeamleaderTokenIdentity,
 } from "../_shared/teamleader.ts";
 import { reportAppError } from "../_shared/error-monitoring.ts";
+import { APP_RECORD_NAMESPACE } from "../../../src/lib/supabase-namespace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -244,8 +245,9 @@ async function getAuthorizedProduct(req: Request, partnerProductId: string) {
   const userClient = createUserClient(req);
   const { data, error } = await userClient
     .from("partner_products")
-    .select("id, partner_id, product, teamleader_config, partners!inner(id, name, contact_email, user_id, teamleader_connection_config)")
+    .select("id, partner_id, product, teamleader_config, partners!inner(id, name, contact_email, user_id, app_namespace, teamleader_connection_config)")
     .eq("id", partnerProductId)
+    .eq("partners.app_namespace", APP_RECORD_NAMESPACE)
     .single();
 
   if (error || !data) {
@@ -270,7 +272,8 @@ async function updatePartnerConnectionConfig(
   const { error } = await serviceClient
     .from("partners")
     .update({ teamleader_connection_config: serializeTeamleaderConfig(extractTeamleaderConnectionConfig(config)) })
-    .eq("id", partnerId);
+    .eq("id", partnerId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE);
 
   if (error) throw error;
 }
@@ -453,6 +456,7 @@ Deno.serve(async (req) => {
       const { data: product, error } = await serviceClient
         .from("partners")
         .select("id, teamleader_connection_config")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .filter("teamleader_connection_config->>oauth_state", "eq", state)
         .single();
 
@@ -641,6 +645,7 @@ Deno.serve(async (req) => {
         .from("partners")
         .select("name")
         .eq("id", product.partner_id)
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .maybeSingle();
 
       const lead = buildTeamleaderTestLead(product.product);

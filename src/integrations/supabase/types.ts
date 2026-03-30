@@ -17,6 +17,7 @@ export type Database = {
       activity_logs: {
         Row: {
           action: string
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           details: Json | null
           entity_id: string | null
@@ -26,6 +27,7 @@ export type Database = {
         }
         Insert: {
           action: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           details?: Json | null
           entity_id?: string | null
@@ -35,6 +37,7 @@ export type Database = {
         }
         Update: {
           action?: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           details?: Json | null
           entity_id?: string | null
@@ -46,6 +49,7 @@ export type Database = {
       }
       ad_spend: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           id: string
           notes: string | null
@@ -57,6 +61,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           notes?: string | null
@@ -68,6 +73,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           notes?: string | null
@@ -84,6 +90,7 @@ export type Database = {
         Row: {
           access_token: string
           ad_account_id: string
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           id: string
           is_active: boolean
@@ -96,6 +103,7 @@ export type Database = {
         Insert: {
           access_token: string
           ad_account_id: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           is_active?: boolean
@@ -108,6 +116,7 @@ export type Database = {
         Update: {
           access_token?: string
           ad_account_id?: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           is_active?: boolean
@@ -121,6 +130,7 @@ export type Database = {
       }
       meta_campaign_spend: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_id: string
           campaign_name: string | null
           created_at: string
@@ -135,6 +145,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_id: string
           campaign_name?: string | null
           created_at?: string
@@ -149,6 +160,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_id?: string
           campaign_name?: string | null
           created_at?: string
@@ -219,6 +231,7 @@ export type Database = {
       }
       credit_requests: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           distribution_id: string
           id: string
@@ -231,6 +244,7 @@ export type Database = {
           status: Database["public"]["Enums"]["credit_status"]
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           distribution_id: string
           id?: string
@@ -243,6 +257,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["credit_status"]
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           distribution_id?: string
           id?: string
@@ -273,6 +288,7 @@ export type Database = {
       }
       credit_settings: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           cross_partner_enabled: boolean
           cross_partner_min_accept_ratio: number
           id: string
@@ -284,6 +300,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           cross_partner_enabled?: boolean
           cross_partner_min_accept_ratio?: number
           id?: string
@@ -295,6 +312,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           cross_partner_enabled?: boolean
           cross_partner_min_accept_ratio?: number
           id?: string
@@ -309,6 +327,7 @@ export type Database = {
       }
       delivery_logs: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           channel: string
           created_at: string
           distribution_id: string
@@ -320,6 +339,7 @@ export type Database = {
           target_url: string | null
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           channel: string
           created_at?: string
           distribution_id: string
@@ -331,6 +351,7 @@ export type Database = {
           target_url?: string | null
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           channel?: string
           created_at?: string
           distribution_id?: string
@@ -353,6 +374,7 @@ export type Database = {
       }
       distributions: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           delivered_at: string | null
           delivery_status: Database["public"]["Enums"]["delivery_status"]
@@ -366,6 +388,7 @@ export type Database = {
           price_cents: number
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           delivered_at?: string | null
           delivery_status?: Database["public"]["Enums"]["delivery_status"]
@@ -379,6 +402,7 @@ export type Database = {
           price_cents?: number
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           delivered_at?: string | null
           delivery_status?: Database["public"]["Enums"]["delivery_status"]
@@ -410,6 +434,7 @@ export type Database = {
       }
       invoices: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           id: string
           partner_id: string
@@ -420,6 +445,7 @@ export type Database = {
           total_leads: number
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           partner_id: string
@@ -430,6 +456,7 @@ export type Database = {
           total_leads?: number
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           id?: string
           partner_id?: string
@@ -451,6 +478,7 @@ export type Database = {
       }
       lead_source_forward_logs: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           error_message: string | null
           id: string
@@ -462,6 +490,7 @@ export type Database = {
           target_url: string | null
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           error_message?: string | null
           id?: string
@@ -473,6 +502,7 @@ export type Database = {
           target_url?: string | null
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           error_message?: string | null
           id?: string
@@ -502,6 +532,7 @@ export type Database = {
       }
       lead_quality_checks: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           block_distribution: boolean
           created_at: string
           email_result: string
@@ -531,6 +562,7 @@ export type Database = {
           twilio_response: Json
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           block_distribution?: boolean
           created_at?: string
           email_result?: string
@@ -560,6 +592,7 @@ export type Database = {
           twilio_response?: Json
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           block_distribution?: boolean
           created_at?: string
           email_result?: string
@@ -601,6 +634,7 @@ export type Database = {
       lead_sources: {
         Row: {
           api_key: string
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           capture_raw_payload: boolean
           created_at: string
           default_campaign_source: string | null
@@ -627,6 +661,7 @@ export type Database = {
         }
         Insert: {
           api_key?: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           capture_raw_payload?: boolean
           created_at?: string
           default_campaign_source?: string | null
@@ -653,6 +688,7 @@ export type Database = {
         }
         Update: {
           api_key?: string
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           capture_raw_payload?: boolean
           created_at?: string
           default_campaign_source?: string | null
@@ -681,6 +717,7 @@ export type Database = {
       }
       leads: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_source: string | null
           consent_at: string | null
           consent_given: boolean
@@ -720,6 +757,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_source?: string | null
           consent_at?: string | null
           consent_given?: boolean
@@ -759,6 +797,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           campaign_source?: string | null
           consent_at?: string | null
           consent_given?: boolean
@@ -809,6 +848,7 @@ export type Database = {
       }
       notifications: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           created_at: string
           entity_id: string | null
           entity_type: string | null
@@ -820,6 +860,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           entity_id?: string | null
           entity_type?: string | null
@@ -831,6 +872,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           created_at?: string
           entity_id?: string | null
           entity_type?: string | null
@@ -989,6 +1031,7 @@ export type Database = {
       }
       partners: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           contact_email: string | null
           contact_name: string | null
           contact_phone: string | null
@@ -1010,6 +1053,7 @@ export type Database = {
           webhook_url: string | null
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           contact_email?: string | null
           contact_name?: string | null
           contact_phone?: string | null
@@ -1031,6 +1075,7 @@ export type Database = {
           webhook_url?: string | null
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           contact_email?: string | null
           contact_name?: string | null
           contact_phone?: string | null
@@ -1085,18 +1130,21 @@ export type Database = {
       }
       round_robin_state: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           id: string
           last_partner_id: string | null
           product: string
           updated_at: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           id?: string
           last_partner_id?: string | null
           product: string
           updated_at?: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           id?: string
           last_partner_id?: string | null
           product?: string
@@ -1114,6 +1162,7 @@ export type Database = {
       }
       routing_rules: {
         Row: {
+          app_namespace: Database["public"]["Enums"]["shared_app_namespace"]
           cooldown_minutes: number
           created_at: string
           cross_product_dedup: boolean
@@ -1127,6 +1176,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           cooldown_minutes?: number
           created_at?: string
           cross_product_dedup?: boolean
@@ -1140,6 +1190,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          app_namespace?: Database["public"]["Enums"]["shared_app_namespace"]
           cooldown_minutes?: number
           created_at?: string
           cross_product_dedup?: boolean
@@ -1192,6 +1243,7 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_initial_setup_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       replace_partner_contacts: {
         Args: { _contacts?: Json; _partner_id: string }
         Returns: undefined
@@ -1215,6 +1267,7 @@ export type Database = {
         | "duplicate"
         | "blacklisted"
       partner_status: "active" | "paused" | "blocked"
+      shared_app_namespace: "testaannemer" | "vastgoedmatch_os"
       product_type:
         | "thuisbatterijen_zonnepanelen"
         | "gevelwerken"
@@ -1222,6 +1275,224 @@ export type Database = {
         | "ramen_en_deuren"
         | "vochtbestrijding"
         | "vastgoed"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  vastgoedmatch_os: {
+    Tables: {
+      partner_website_screening_matches: {
+        Row: {
+          created_at: string
+          evidence_capture_error: string | null
+          evidence_capture_status: string
+          evidence_captured_at: string | null
+          evidence_focus_path: string | null
+          evidence_full_page_path: string | null
+          id: string
+          lead_id: string
+          match_score: number
+          matched_address: string
+          matched_excerpt: string | null
+          matched_title: string | null
+          matched_url: string
+          partner_id: string
+          run_id: string
+          target_id: string
+        }
+        Insert: {
+          created_at?: string
+          evidence_capture_error?: string | null
+          evidence_capture_status?: string
+          evidence_captured_at?: string | null
+          evidence_focus_path?: string | null
+          evidence_full_page_path?: string | null
+          id?: string
+          lead_id: string
+          match_score?: number
+          matched_address: string
+          matched_excerpt?: string | null
+          matched_title?: string | null
+          matched_url: string
+          partner_id: string
+          run_id: string
+          target_id: string
+        }
+        Update: {
+          created_at?: string
+          evidence_capture_error?: string | null
+          evidence_capture_status?: string
+          evidence_captured_at?: string | null
+          evidence_focus_path?: string | null
+          evidence_full_page_path?: string | null
+          id?: string
+          lead_id?: string
+          match_score?: number
+          matched_address?: string
+          matched_excerpt?: string | null
+          matched_title?: string | null
+          matched_url?: string
+          partner_id?: string
+          run_id?: string
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_website_screening_matches_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_website_screening_matches_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_website_screening_matches_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "partner_website_screening_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_website_screening_matches_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "partner_website_targets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_website_screening_runs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          lead_count: number
+          match_count: number
+          partner_id: string
+          scanned_page_count: number
+          scanned_url_count: number
+          started_at: string
+          status: string
+          target_id: string
+          triggered_by: string | null
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          lead_count?: number
+          match_count?: number
+          partner_id: string
+          scanned_page_count?: number
+          scanned_url_count?: number
+          started_at?: string
+          status?: string
+          target_id: string
+          triggered_by?: string | null
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          lead_count?: number
+          match_count?: number
+          partner_id?: string
+          scanned_page_count?: number
+          scanned_url_count?: number
+          started_at?: string
+          status?: string
+          target_id?: string
+          triggered_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_website_screening_runs_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_website_screening_runs_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "partner_website_targets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_website_targets: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string | null
+          last_run_at: string | null
+          last_run_error: string | null
+          last_run_status: string | null
+          notes: string | null
+          partner_id: string
+          sitemap_url: string | null
+          updated_at: string
+          website_url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          last_run_at?: string | null
+          last_run_error?: string | null
+          last_run_status?: string | null
+          notes?: string | null
+          partner_id: string
+          sitemap_url?: string | null
+          updated_at?: string
+          website_url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          last_run_at?: string | null
+          last_run_error?: string | null
+          last_run_status?: string | null
+          notes?: string | null
+          partner_id?: string
+          sitemap_url?: string | null
+          updated_at?: string
+          website_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_website_targets_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1368,6 +1639,7 @@ export const Constants = {
         "blacklisted",
       ],
       partner_status: ["active", "paused", "blocked"],
+      shared_app_namespace: ["testaannemer", "vastgoedmatch_os"],
       product_type: [
         "thuisbatterijen_zonnepanelen",
         "gevelwerken",

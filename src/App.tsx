@@ -18,6 +18,7 @@ import LeadDetail from "./pages/LeadDetail";
 import Distributions from "./pages/Distributions";
 import Coverage from "./pages/Coverage";
 import Invoices from "./pages/Invoices";
+import Screening from "./pages/Screening";
 import SettingsPage from "./pages/SettingsPage";
 import ActivityLog from "./pages/ActivityLog";
 import CreditRequests from "./pages/CreditRequests";
@@ -125,6 +126,7 @@ const App = () => (
                 <Route path="/leads/:id" element={<LeadDetail />} />
                 <Route path="/distributions" element={<Distributions />} />
                 <Route path="/coverage" element={<Coverage />} />
+                <Route path="/screening" element={<Screening />} />
                 <Route path="/invoices" element={<Invoices />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/credits" element={<CreditRequests />} />

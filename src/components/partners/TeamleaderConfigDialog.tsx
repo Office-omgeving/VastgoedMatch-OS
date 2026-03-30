@@ -23,6 +23,7 @@ import {
   type TeamleaderCustomFieldMapping,
 } from "@/lib/teamleader-config";
 import { Copy, ExternalLink, Loader2, RefreshCw, TestTube2, Unplug } from "lucide-react";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type PartnerProductRow = Tables<"partner_products">;
 type PartnerRow = Pick<Tables<"partners">, "id" | "name" | "teamleader_connection_config">;
@@ -398,7 +399,7 @@ function buildTemplateValues(sampleLead: LeadRow | null, productValue: string, s
     housing_data: formatStructuredBlock(sampleHousingData),
     last_name: sampleLead?.last_name ?? "Jansen",
     lead_id: sampleLead?.id ?? "68a1b159-123c-4f6b-a274-ffc5d025efda",
-    lead_source: sourceLabel || "TestAannemer",
+    lead_source: sourceLabel || "VastgoedMatch OS",
     name: sampleLead?.name ?? "Jan Jansen",
     partner: "Voorbeeldpartner",
     phone: sampleLead?.phone ?? "+32494906330",
@@ -584,6 +585,7 @@ export function TeamleaderConfigDialog({
       const { data, error } = await supabase
         .from("lead_sources")
         .select("id, name, default_product, extra_config")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("default_product", product.product)
         .order("name");
 
@@ -599,6 +601,7 @@ export function TeamleaderConfigDialog({
       const { data, error } = await supabase
         .from("leads")
         .select("id, name, first_name, last_name, email, phone, postcode, product, campaign_source, external_lead_id, housing_data, tracking_data, source_payload")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("product", product.product)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -846,7 +849,8 @@ export function TeamleaderConfigDialog({
           user_uuid: sharedConfig.user_uuid,
         }),
       })
-      .eq("id", product.partner_id);
+      .eq("id", product.partner_id)
+      .eq("app_namespace", APP_RECORD_NAMESPACE);
 
     if (partnerError) throw partnerError;
 
@@ -1453,7 +1457,7 @@ export function TeamleaderConfigDialog({
 
               {!form.custom_field_mappings.length ? (
                 <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                  Nog geen extra mappings ingesteld. Gebruik dit bijvoorbeeld om `Herkomst = TestAannemer` mee te sturen.
+                  Nog geen extra mappings ingesteld. Gebruik dit bijvoorbeeld om `Herkomst = VastgoedMatch OS` mee te sturen.
                 </div>
               ) : null}
 
@@ -1548,7 +1552,7 @@ export function TeamleaderConfigDialog({
                                   }));
                                 }}
                                 className="min-h-[88px] font-mono text-xs"
-                                placeholder="Bijvoorbeeld TestAannemer of {{campaign_source}}"
+                                placeholder="Bijvoorbeeld VastgoedMatch OS of {{campaign_source}}"
                               />
                               <p className="text-xs text-muted-foreground">{getCustomFieldValueHint(definition)}</p>
                               {definition.configuration?.options?.length ? (
@@ -1619,7 +1623,7 @@ export function TeamleaderConfigDialog({
               <Input
                 value={form.source_label}
                 onChange={(event) => updateField("source_label", event.target.value)}
-                placeholder="TestAannemer"
+                placeholder="VastgoedMatch OS"
               />
               <p className="text-xs text-muted-foreground">Vrije tekst die we meenemen in de deal/contact summary en als <code>{`{{lead_source}}`}</code> in de titeltemplate.</p>
             </div>
@@ -1658,7 +1662,7 @@ export function TeamleaderConfigDialog({
           ) : (
             <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               Deze self-service onboarding laat de partner veilig Teamleader verbinden en de basisinstellingen kiezen.
-              Geavanceerde templates en mapping blijven voorlopig in beheer van TestAannemer.
+              Geavanceerde templates en mapping blijven voorlopig in beheer van VastgoedMatch OS.
             </div>
           )}
         </div>

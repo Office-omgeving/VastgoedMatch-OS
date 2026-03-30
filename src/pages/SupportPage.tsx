@@ -6,12 +6,12 @@ export default function SupportPage() {
       eyebrow="Support"
       title="Support"
       lastUpdated="20 maart 2026"
-      description="Deze pagina helpt klanten en Teamleader-reviewers om snel de juiste contactgegevens te vinden voor de TestAannemer Teamleader-integratie."
+      description="Deze pagina helpt klanten en Teamleader-reviewers om snel de juiste contactgegevens te vinden voor de VastgoedMatch OS Teamleader-integratie."
     >
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-foreground">1. Contact voor support</h2>
         <p>
-          Voor vragen over activatie, configuratie, foutmeldingen of gebruik van de TestAannemer Teamleader-integratie
+          Voor vragen over activatie, configuratie, foutmeldingen of gebruik van de VastgoedMatch OS Teamleader-integratie
           kan je contact opnemen via{" "}
           <a className="text-primary underline-offset-4 hover:underline" href="mailto:office@red-pepper.be">
             office@red-pepper.be

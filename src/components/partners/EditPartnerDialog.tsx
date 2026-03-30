@@ -13,6 +13,7 @@ import {
   type PartnerWithContacts,
 } from "./partnerContactUtils";
 import type { PartnerFormValues } from "./partnerFormSchema";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 interface EditPartnerDialogProps {
   partner: PartnerWithContacts;
@@ -31,7 +32,7 @@ export function EditPartnerDialog({ partner }: EditPartnerDialogProps) {
         contact_email: primaryContact?.email || null,
         contact_phone: primaryContact?.phone || null,
         notes: values.notes || null,
-      }).eq("id", partner.id);
+      }).eq("id", partner.id).eq("app_namespace", APP_RECORD_NAMESPACE);
       if (error) throw error;
 
       await replacePartnerContacts(partner.id, values.contacts);

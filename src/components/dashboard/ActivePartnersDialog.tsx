@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 
 type ProductType = Database["public"]["Enums"]["product_type"];
 type PartnerRow = Database["public"]["Tables"]["partners"]["Row"];
@@ -85,6 +86,7 @@ export function ActivePartnersDialog({
       const { data, error } = await supabase
         .from("partners")
         .select("id, name, status, partner_products(product, lead_price_cents)")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .eq("status", "active")
         .order("name", { ascending: true });
 

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "../../../src/lib/supabase-namespace.ts";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -777,6 +778,7 @@ async function loadLead(supabase: SupabaseClient, leadId: string) {
     .from("leads")
     .select(LEAD_SELECT_FIELDS)
     .eq("id", leadId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .single();
 
   if (error || !data) throw error ?? new Error("Lead niet gevonden.");
@@ -882,12 +884,13 @@ async function persistLeadQuality({
       quality_summary: evaluation.summary,
     })
     .eq("id", lead.id)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .select(LEAD_SELECT_FIELDS)
     .single();
 
   if (updateError || !updatedLead) throw updateError ?? new Error("Leadkwaliteit kon niet opgeslagen worden.");
 
-  const { error: historyError } = await supabase.from("lead_quality_checks").insert({
+  const { error: historyError } = await supabase.from("lead_quality_checks").insert(withAppNamespace({
     block_distribution: evaluation.blockDistribution,
     created_at: checkedAt,
     email_result: evaluation.emailResult,
@@ -913,7 +916,7 @@ async function persistLeadQuality({
     twilio_lookup_success: evaluation.twilioLookupSuccess,
     twilio_request_id: evaluation.twilioRequestId,
     twilio_response: evaluation.twilioResponse,
-  });
+  }));
 
   if (historyError) throw historyError;
 
@@ -968,6 +971,7 @@ export async function applyLeadQualityOverride({
     .from("lead_quality_checks")
     .select("name_score, email_score, phone_score, name_result, email_result, phone_result, phone_normalized, phone_e164, phone_format_valid, phone_line_type, phone_line_status, phone_active, twilio_lookup_success, twilio_request_id, twilio_error_message, twilio_response")
     .eq("lead_id", leadId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -986,12 +990,13 @@ export async function applyLeadQualityOverride({
       quality_summary: overrideSummary,
     })
     .eq("id", leadId)
+    .eq("app_namespace", APP_RECORD_NAMESPACE)
     .select(LEAD_SELECT_FIELDS)
     .single();
 
   if (updateError || !updatedLead) throw updateError ?? new Error("Override kon niet opgeslagen worden.");
 
-  const { error: historyError } = await supabase.from("lead_quality_checks").insert({
+  const { error: historyError } = await supabase.from("lead_quality_checks").insert(withAppNamespace({
     block_distribution: !approved,
     created_at: checkedAt,
     email_result: getString(latestCheck?.email_result) ?? "override",
@@ -1018,7 +1023,7 @@ export async function applyLeadQualityOverride({
     twilio_lookup_success: typeof latestCheck?.twilio_lookup_success === "boolean" ? latestCheck.twilio_lookup_success : false,
     twilio_request_id: getString(latestCheck?.twilio_request_id),
     twilio_response: isRecord(latestCheck?.twilio_response) ? latestCheck.twilio_response : {},
-  });
+  }));
 
   if (historyError) throw historyError;
 

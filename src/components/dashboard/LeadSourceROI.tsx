@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { APP_RECORD_NAMESPACE } from "@/lib/supabase-namespace";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -19,17 +20,20 @@ export default function LeadSourceROI({ start, end }: LeadSourceROIProps) {
         supabase
           .from("leads")
           .select("id, campaign_source")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .gte("created_at", start.toISOString())
           .lte("created_at", end.toISOString()),
         supabase
           .from("distributions")
           .select("id, price_cents, lead_id, leads:lead_id (campaign_source)")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .gte("created_at", start.toISOString())
           .lte("created_at", end.toISOString())
           .eq("delivery_status", "delivered"),
         supabase
           .from("credit_requests")
           .select("distribution_id, status, distributions:distribution_id (price_cents, lead_id, leads:lead_id (campaign_source))")
+          .eq("app_namespace", APP_RECORD_NAMESPACE)
           .eq("status", "approved"),
       ]);
 

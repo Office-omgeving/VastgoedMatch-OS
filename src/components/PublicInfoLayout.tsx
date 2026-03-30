@@ -25,9 +25,9 @@ export function PublicInfoLayout({
   title,
 }: PublicInfoLayoutProps) {
   useEffect(() => {
-    document.title = `${title} | TestAannemer`;
+    document.title = `${title} | VastgoedMatch OS`;
     return () => {
-      document.title = "TestAannemer Portaal";
+      document.title = "VastgoedMatch OS";
     };
   }, [title]);
 
@@ -36,7 +36,7 @@ export function PublicInfoLayout({
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border/80 bg-background/90 px-5 py-4 shadow-sm backdrop-blur">
           <div className="flex items-center gap-3">
-            <BrandLogo className="h-11 w-11" title="TestAannemer" />
+            <BrandLogo className="h-11 w-11" title="VastgoedMatch OS" />
             <div>
               <p className="text-sm font-semibold tracking-[0.18em] text-primary uppercase">{eyebrow}</p>
               <h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>
@@ -57,7 +57,7 @@ export function PublicInfoLayout({
           <Card className="border-border/80 bg-background/95 shadow-sm">
             <CardContent className="space-y-8 p-6 sm:p-8">
               <div className="max-w-3xl space-y-3">
-                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">TestAannemer integratie</p>
+                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">VastgoedMatch OS integratie</p>
                 <p className="text-lg leading-8 text-foreground/90 sm:text-xl">{description}</p>
               </div>
               <Separator />
@@ -89,7 +89,7 @@ export function PublicInfoLayout({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    portaal.testaannemer.be
+                    Open VastgoedMatch OS
                     <ExternalLink className="h-4 w-4" />
                   </a>
                 </div>
@@ -114,7 +114,7 @@ export function PublicInfoLayout({
                   </Link>
                   <a
                     className={linkClassName}
-                    href="mailto:office@red-pepper.be?subject=TestAannemer%20Teamleader%20support"
+                    href="mailto:office@red-pepper.be?subject=VastgoedMatch%20OS%20Teamleader%20support"
                   >
                     Support aanvragen
                   </a>

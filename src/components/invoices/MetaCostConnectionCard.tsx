@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { APP_RECORD_NAMESPACE, withAppNamespace } from "@/lib/supabase-namespace";
 
 type MetaIntegration = Database["public"]["Tables"]["meta_ad_integrations"]["Row"];
 type MetaIntegrationInsert = Database["public"]["Tables"]["meta_ad_integrations"]["Insert"];
@@ -63,6 +64,7 @@ export default function MetaCostConnectionCard({ endDate, onSynced, startDate }:
       const { data, error } = await supabase
         .from("meta_ad_integrations")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -78,6 +80,7 @@ export default function MetaCostConnectionCard({ endDate, onSynced, startDate }:
       const { data, error } = await supabase
         .from("lead_sources")
         .select("*")
+        .eq("app_namespace", APP_RECORD_NAMESPACE)
         .order("created_at", { ascending: true });
 
       if (error) throw error;
@@ -121,12 +124,12 @@ export default function MetaCostConnectionCard({ endDate, onSynced, startDate }:
         is_active: isActive,
         last_sync_error: null,
         last_sync_status: integration?.last_sync_status ?? "idle",
-        name: integration?.name ?? "primary",
+        name: integration?.name ?? `${APP_RECORD_NAMESPACE}-primary`,
       };
 
       const { error } = integration
-        ? await supabase.from("meta_ad_integrations").update(payload).eq("id", integration.id)
-        : await supabase.from("meta_ad_integrations").insert(payload);
+        ? await supabase.from("meta_ad_integrations").update(payload).eq("id", integration.id).eq("app_namespace", APP_RECORD_NAMESPACE)
+        : await supabase.from("meta_ad_integrations").insert(withAppNamespace(payload));
 
       if (error) throw error;
     },
